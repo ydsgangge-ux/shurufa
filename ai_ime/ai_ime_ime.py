@@ -170,6 +170,9 @@ class AIIMEService(TextService):
         if self.composition:
             if code in (VK_SPACE, VK_RETURN, VK_BACK, VK_ESCAPE):
                 return True
+            # Shift+数字键 → 标点转换（不选词）
+            if keyEvent.isKeyDown(VK_SHIFT) and 0x30 <= code <= 0x39:
+                return True
             if 0x30 <= code <= 0x39:  # 0-9
                 return True
             if code in (config.VK_OEM_MINUS, config.VK_OEM_PLUS):
@@ -189,6 +192,10 @@ class AIIMEService(TextService):
             # 引号配对
             if char in config.QUOTE_PAIRS:
                 return True
+
+        # Shift+数字键 keyCode 兜底（微信/Electron 不传 charCode）
+        if not self.composition and keyEvent.isKeyDown(VK_SHIFT) and code in config.SHIFT_NUM_KEY_MAP:
+            return True
 
         # 引号（keyCode 兜底，VK_OEM_7 = Shift+'）
         if not self.composition and code in config.QUOTE_VK_MAP:
@@ -402,6 +409,20 @@ class AIIMEService(TextService):
                 self._reset_seg_state()
                 self._last_committed_word = None  # 原始拼音上屏，断链
             return True
+
+        # Shift+数字键 → 中文标点（优先于选词，且不论是否在输入拼音）
+        if keyEvent.isKeyDown(VK_SHIFT) and not self._v_panel and 0x30 <= code <= 0x39:
+            char = config.SHIFT_NUM_KEY_MAP.get(code)
+            if char and char in config.PUNCTUATION_MAP:
+                full = config.PUNCTUATION_MAP[char]
+                debug_log("Shift+num punct {} -> {}".format(char, full))
+                # 如果正在输入拼音，先清空
+                if self.composition:
+                    self._clear_composition()
+                self.setCommitString(full)
+                if full in ("\u3002", "\uff1f", "\uff01"):
+                    self._last_committed_word = None
+                return True
 
         # 数字键 1-9：V面板前缀检测（v1-v9应追加数字而非选词）
         if 0x31 <= code <= 0x39 and self.composition == "v":

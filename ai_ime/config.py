@@ -71,6 +71,21 @@ QUOTE_VK_MAP = {
     0xDE: "\"",  # VK_OEM_7 (Shift+') → "
 }
 
+# Shift+数字键 keyCode → 符号兜底映射
+# 某些应用（如微信/Electron）不传 charCode，用 keyCode 兜底
+SHIFT_NUM_KEY_MAP = {
+    0x31: "!",   # Shift+1 → !
+    0x32: "@",   # Shift+2 → @
+    0x33: "#",   # Shift+3 → #
+    0x34: "$",   # Shift+4 → $
+    0x35: "%",   # Shift+5 → %
+    0x36: "^",   # Shift+6 → ^
+    0x37: "&",   # Shift+7 → &
+    0x38: "*",   # Shift+8 → *
+    0x39: "(",   # Shift+9 → (
+    0x30: ")",   # Shift+0 → )
+}
+
 # ===== 特殊符号拼音匹配 =====
 # 输入拼音时，如果匹配到这些词，候选中会包含对应特殊符号
 # 格式：拼音 → [(显示文本, 说明), ...]
