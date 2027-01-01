@@ -388,8 +388,14 @@ class AIIMEService(TextService):
             debug_log("Full dict load failed: {}".format(e))
 
     def onActivate(self):
-        debug_log("onActivate")
+        debug_log("onActivate isKeyboardOpen={}".format(self.keyboardOpen))
         self.isActivated = True
+        # PIME/libIME 在仅切换语言 profile（未重新执行 TIP Activate/initKeyboardState）
+        # 切回本输入法时，线程键盘开关 GUID_COMPARTMENT_KEYBOARD_OPENCLOSE 可能仍是关闭
+        # 状态，导致 C++ OnTestKeyDown 直接放行按键、根本不会调用 Python（只能打英文）。
+        # 激活时主动回传 openKeyboard=true 打开线程键盘（C++ 端仅在关闭时才写 compartment）。
+        self.setKeyboardOpen(True)
+        self.keyboardOpen = True
         self._maybe_reload_user_dict()
         # 焦点切到新的输入位置：清掉残留的引号配对/Shift 状态
         self._double_quote_open = False
@@ -412,6 +418,10 @@ class AIIMEService(TextService):
         self._shift_used_other_key = False
         self._hide_suggestion_bar()       # 失焦（点其他窗口/输入框）时关闭联想条
         self._clear_composition()
+
+    def onKeyboardStatusChanged(self, opened):
+        self.keyboardOpen = bool(opened)
+        debug_log("onKeyboardStatusChanged opened={}".format(opened))
 
     # ===== 按键过滤 =====
 

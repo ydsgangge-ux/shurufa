@@ -22,8 +22,9 @@ if (-not (Test-Path $key64)) {
     New-Item -Path $key64 -Force | Out-Null
     "  Created key: $key64" | Out-File -FilePath $logPath -Encoding utf8 -Append
 }
+$iconFile = Join-Path $root "ai_ime\ai_ime.ico"
 Set-ItemProperty -Path $key64 -Name "Description" -Value $desc -Type String
-Set-ItemProperty -Path $key64 -Name "IconFile" -Value "" -Type String
+Set-ItemProperty -Path $key64 -Name "IconFile" -Value $iconFile -Type String
 Set-ItemProperty -Path $key64 -Name "IconIndex" -Value 0 -Type DWord
 $check64 = Get-ItemProperty -Path $key64
 "  Verify: Description='$($check64.Description)' IconFile='$($check64.IconFile)' IconIndex=$($check64.IconIndex)" | Out-File -FilePath $logPath -Encoding utf8 -Append
@@ -36,7 +37,7 @@ if (-not (Test-Path $key32)) {
     "  Created key: $key32" | Out-File -FilePath $logPath -Encoding utf8 -Append
 }
 Set-ItemProperty -Path $key32 -Name "Description" -Value $desc -Type String
-Set-ItemProperty -Path $key32 -Name "IconFile" -Value "" -Type String
+Set-ItemProperty -Path $key32 -Name "IconFile" -Value $iconFile -Type String
 Set-ItemProperty -Path $key32 -Name "IconIndex" -Value 0 -Type DWord
 $check32 = Get-ItemProperty -Path $key32
 "  Verify: Description='$($check32.Description)' IconFile='$($check32.IconFile)' IconIndex=$($check32.IconIndex)" | Out-File -FilePath $logPath -Encoding utf8 -Append

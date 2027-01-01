@@ -85,6 +85,7 @@ $files = @(
     @("ai_ime\user_memory.py", "user_memory.py"),
     @("ai_ime\__init__.py", "__init__.py"),
     @("ai_ime\ime.json", "ime.json"),
+    @("ai_ime\ai_ime.ico", "ai_ime.ico"),
     @("ai_ime\ai\__init__.py", "ai\__init__.py"),
     @("ai_ime\ai\ollama_client.py", "ai\ollama_client.py"),
     @("ai_ime\ai\cloud_client.py", "ai\cloud_client.py"),

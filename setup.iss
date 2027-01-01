@@ -12,6 +12,7 @@
 [Setup]
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+SetupIconFile=ai_ime\ai_ime.ico
 AppPublisher={#MyAppPublisher}
 AppPublisherURL=https://github.com/ai-ime/ai-ime
 DefaultDirName={commonpf}\AI_IME
@@ -117,6 +118,7 @@ Source: "ai_ime\user_memory.py"; DestDir: "{app}\python\input_methods\ai_ime"; F
 Source: "ai_ime\english_wordlist.py"; DestDir: "{app}\python\input_methods\ai_ime"; Flags: ignoreversion
 Source: "ai_ime\__init__.py"; DestDir: "{app}\python\input_methods\ai_ime"; Flags: ignoreversion
 Source: "ai_ime\ime.json"; DestDir: "{app}\python\input_methods\ai_ime"; Flags: ignoreversion
+Source: "ai_ime\ai_ime.ico"; DestDir: "{app}\python\input_methods\ai_ime"; Flags: ignoreversion
 
 ; --- AI 模块 ---
 Source: "ai_ime\ai\__init__.py"; DestDir: "{app}\python\input_methods\ai_ime\ai"; Flags: ignoreversion
@@ -172,6 +174,7 @@ Source: "aiime-dict.cmd"; DestDir: "{userappdata}\AI_IME\bin"; DestName: "aiime-
 
 ; --- Agent Skill（可选任务安装到用户级 skills 目录）---
 Source: "install_agent_skill.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "register_ai_ime_profile.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "skills\ai-ime-lexicon\SKILL.md"; DestDir: "{app}\skills\ai-ime-lexicon"; Flags: ignoreversion
 
 ; --- 重启输入法脚本 ---
@@ -228,6 +231,8 @@ Root: HKCU; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "regsvr32.exe"; Parameters: "/s ""{app}\x86\PIMETextService.dll"""; Flags: runhidden; StatusMsg: "Registering input method (x86)..."
 ; 静默注册 TSF DLL（x64：64 位系统额外注册）
 Filename: "regsvr32.exe"; Parameters: "/s ""{app}\x64\PIMETextService.dll"""; Flags: runhidden runascurrentuser; StatusMsg: "Registering input method (x64)..."
+; 通过 TSF 官方接口注册/刷新语言 profile 与图标，并通知正在运行的资源管理器刷新任务栏图标
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register_ai_ime_profile.ps1"" -IconPath ""{app}\python\input_methods\ai_ime\ai_ime.ico"""; Flags: runhidden waituntilterminated; StatusMsg: "Updating input method profile and icon..."
 ; 先停掉可能残留的旧 PIMELauncher（尤其是升级前以管理员权限启动的实例）
 Filename: "cmd.exe"; Parameters: "/c taskkill /f /im PIMELauncher.exe >nul 2>nul"; Flags: runhidden; StatusMsg: "Stopping old input service..."
 ; 启动 PIMELauncher（后台运行，管理 Python 输入法服务）

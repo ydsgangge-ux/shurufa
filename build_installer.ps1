@@ -111,6 +111,8 @@ $requiredFiles = @(
     "ai_ime\user_memory.py",
     "ai_ime\__init__.py",
     "ai_ime\ime.json",
+    "ai_ime\ai_ime.ico",
+    "register_ai_ime_profile.ps1",
     "ai_ime\ai\__init__.py",
     "ai_ime\ai\cloud_client.py",
     "ai_ime\ai\local_llm_client.py",
