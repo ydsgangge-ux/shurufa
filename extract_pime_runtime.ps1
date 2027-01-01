@@ -1,4 +1,4 @@
-# 从已安装的 PIME 提取核心运行时文件到 pime_runtime/ 目录
+﻿# 从已安装的 PIME 提取核心运行时文件到 pime_runtime/ 目录
 # 用法：.\extract_pime_runtime.ps1
 # 前提：本机已安装 PIME 1.3.0
 

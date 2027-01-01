@@ -13,6 +13,7 @@
 - **引号配对**：左/右引号智能交替
 - **造词记忆**：用户高频词自动提升优先级
 - **词库扩充**：累积 1000 字后 AI 自动扩充词库
+- **Agent 扩词**：支持 WorkBuddy / CodeBuddy / Claude Code 一句话扩词，也提供 `aiime-dict` 命令行与 MCP 服务
 
 ## 快速安装
 
@@ -96,44 +97,87 @@ mkdir "$env:USERPROFILE\.ai_ime"
 
 放到 `models/` 目录即可，多个模型时自动选择最佳。
 
-### 可选：搜狗词库导入
+## Agent 词库管理
 
-导入搜狗输入法的专业词库，大幅提升专业词汇输入体验：
+AI 输入法内置了面向 AI Agent 的词库管理能力：你可以直接对编程助手说一句话扩充词库，也可以用 `aiime-dict` 命令行或 MCP 工具自己管理。
 
-1. 前往 [搜狗词库](https://pinyin.sogou.com/dict/) 下载需要的 `.scel` 词库文件
-2. 导入词库：
+所有操作都只写入**用户级词库目录** `%APPDATA%\AI_IME\dicts\`（默认文件 `user_dict.txt`，也可用环境变量 `AI_IME_USER_DICT_DIR` 改目录）：
 
-```powershell
-# 导入单个词库
-python import_sogou_dict.py "C:\Downloads\计算机词汇.scel"
+- **普通权限即可**：不修改安装目录下的 `base_dict.txt`，不需要管理员权限
+- **升级不丢失**：重装/升级输入法不会覆盖用户词库
+- **1 秒热加载**：写入后输入法约 1 秒内自动加载新词，下次按键即可候选，无需重启
 
-# 或批量导入整个目录
-python import_sogou_dict.py "C:\Downloads\sogou_dicts"
+### 1. 安装 Agent 技能（推荐）
 
-# 合并到基础词库（生效）
-python import_sogou_dict.py --merge
-```
+安装包在安装界面默认勾选了 **“Install agent lexicon skill (WorkBuddy / CodeBuddy / Claude Code)”**，安装时会自动以当前普通用户身份执行技能安装。
 
-3. 重启输入法即可使用新词
-
-支持所有搜狗 `.scel` 格式词库，包括：专业术语、行业词汇、方言词库等。
-
-### 扩词库（Agent 一句话 / aiime-dict）
-
-安装版支持用户级词库（`%APPDATA%\AI_IME\dicts\`，普通权限可写、升级不覆盖），写入后输入法约 1 秒内热加载生效，无需重启：
+支持 **WorkBuddy、CodeBuddy、Claude Code**。技能文件为 `skills/ai-ime-lexicon/SKILL.md`，也可手动安装：
 
 ```powershell
-# 安装 Agent 技能（安装包默认勾选；也可手动运行）
+# 自动检测已安装的 Agent 目录（~/.workbuddy、~/.codebuddy、~/.claude），并备份到 %APPDATA%\AI_IME\skill\
 powershell -ExecutionPolicy Bypass -File .\install_agent_skill.ps1
 
-# 命令行：扩充领域词汇 / 加指定词 / 查看 / 删除
-aiime-dict expand 动漫 --count 150 --json
-aiime-dict add "鬼灭之刃" "咒术回战=zhou shu hui zhan" --json
-aiime-dict list --json
-aiime-dict remove 鬼灭之刃 --json
+# 或指定任意 Agent 的 skills 目录
+powershell -ExecutionPolicy Bypass -File .\install_agent_skill.ps1 -TargetDir "D:\my-skills\ai-ime-lexicon"
 ```
 
-对 WorkBuddy / CodeBuddy / Claude Code 等 Agent 说“帮我给 AI 输入法扩充动漫相关的词汇”即可完成；也支持 MCP：`aiime-dict.cmd mcp`。
+### 2. 对 Agent 说一句话
+
+技能安装好后，直接在 Agent 对话框里说：
+
+- “帮我给 AI 输入法扩充动漫相关的词汇”
+- “给输入法加上‘鬼灭之刃’‘咒术回战’这几个词”
+- “看看我给输入法加了哪些词”
+- “把‘鬼灭之刃’从输入法词库里删掉”
+
+Agent 会自动定位 `aiime-dict.cmd` 并调用对应命令（带 `--json` 解析结果）。
+如果尚未配置云端 API（`cloud_api_not_configured`）或云端生成失败，Agent 会**自己生成 40–100 个该领域词汇并注音**，再调用 `add` 写入，不配置 API 也能扩词。
+
+### 3. 命令行工具 `aiime-dict`
+
+安装后以下两个位置都有启动脚本（`aiime-dict.cmd`）：
+- `%APPDATA%\AI_IME\bin\aiime-dict.cmd`
+- 安装目录下的 `aiime-dict.cmd`（默认 `C:\Program Files (x86)\AI_IME\aiime-dict.cmd`）
+
+```powershell
+# 按领域扩词（默认 150 个，范围 1–500；走已配置的云端 API 生成并自动注音）
+aiime-dict expand 动漫 --count 150 --json
+
+# 添加指定词（支持 词=拼音 指定读音；多音字/专有名词建议显式给出，音节小写空格分隔）
+aiime-dict add "鬼灭之刃" "咒术回战=zhou shu hui zhan" --json
+
+# 从文件批量导入（每行支持：词 / 词<TAB>拼音 / 拼音<TAB>词<TAB>词频）
+aiime-dict add --file words.txt --json
+
+# 查看、删除、状态
+aiime-dict list --json
+aiime-dict remove 鬼灭之刃 --json
+aiime-dict status --json
+```
+
+参数与规则说明：
+- `--freq`：新词词频，默认 `5000`；`--dict-file`：指定用户词库目录下的文件名（默认 `user_dict.txt`）。
+- 词条格式：**2–6 个纯汉字**；省略拼音时自动注音（优先用 `pypinyin`，否则用内置单字拼音表离线注音）。重复词会按较高词频更新。
+- `--json` 输出纯 ASCII JSON（中文转义为 `\uXXXX`），任何终端编码下都能稳定解析；`ok` 为 `true` 表示成功，`added`/`updated`/`skipped` 分别是新增、更新、跳过的词条。
+
+### 4. 接入 MCP
+
+`aiime-dict` 自带 MCP stdio 服务，可在支持 MCP 的 Agent（Claude Code、CodeBuddy、WorkBuddy 等）中配置：
+
+```json
+{
+  "mcpServers": {
+    "ai-ime-lexicon": {
+      "command": "C:\\Users\\你的用户名\\AppData\\Roaming\\AI_IME\\bin\\aiime-dict.cmd",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+提供 4 个工具：`expand_lexicon`（领域扩词）、`add_words`（添加词条）、`list_words`（查看词库）、`remove_words`（删除词条）。
+
+> **注意**：新增/更新词条约 1 秒内热加载生效；`remove` 会立即从词库文件删除，但已加载进内存的候选需要**重启输入法**后才会彻底消失（可运行安装目录下的 `restart_ime.bat`）。
 
 ## 使用方法
 
@@ -214,7 +258,11 @@ ai_ime/
     └── base_dict.txt      # 基础词库（36.8万条）
 
 local_llm_server.py        # 本地 LLM HTTP 服务
-import_sogou_dict.py       # 搜狗词库导入工具
+aiime_dict.py              # 词库管理 CLI 核心（add/expand/list/remove/status）
+aiime_dict_mcp.py          # MCP stdio 服务（供 Agent 调用）
+aiime-dict.cmd             # aiime-dict 启动脚本
+install_agent_skill.ps1    # 安装 Agent 扩词技能（SKILL.md）到各 Agent 目录
+skills/ai-ime-lexicon/SKILL.md  # Agent 技能定义
 install.ps1                # 一键安装
 deploy_v10.ps1             # 开发部署
 download_model.ps1         # 下载 AI 模型

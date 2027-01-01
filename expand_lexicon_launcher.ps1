@@ -1,10 +1,11 @@
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+﻿[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
+Set-Location $PSScriptRoot
 
 function Restart-Prompt {
     Write-Host ""
     Write-Host "============================================" -ForegroundColor Yellow
-    Write-Host "  词库已更新! 是否重启输入法使新词生效?" -ForegroundColor Yellow
+    Write-Host "  词库已写入用户目录! 输入法约1秒自动热加载生效" -ForegroundColor Yellow
     Write-Host "============================================" -ForegroundColor Yellow
     Write-Host ""
     $restart = Read-Host "重启输入法? (Y/N)"

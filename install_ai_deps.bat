@@ -21,7 +21,7 @@ echo ============================================================
 echo   AI IME local AI installer
 echo   App dir  : %APP%
 echo   Model dir: %MODELS%
-echo   Contents : llama-cpp-python 0.2.90 + qwen2.5-0.5b (~400MB)
+echo   Contents : llama-cpp-python (latest) + Qwen3.5-0.8B (~500MB)
 echo ============================================================
 echo.
 

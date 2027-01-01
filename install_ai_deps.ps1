@@ -1,9 +1,9 @@
-﻿﻿﻿﻿# AI IME - 安装本地 AI 依赖并下载模型
+﻿# AI IME - 安装本地 AI 依赖并下载模型
 #
 # 设计目标：
 #   1. 不使用 PIME 自带的 Python 3.8 32 位（它无法运行 llama-cpp-python）
 #   2. 自动查找系统 64 位 Python，安装固定稳定版本的 llama-cpp-python
-#   3. 多种安装源重试（官方 -> CPU 预编译 wheel -> 清华镜像 -> 最新版）
+#   3. 多种安装源重试（CPU 预编译 wheel -> 清华镜像 wheel -> 镜像/官方源码编译）
 #   4. 下载模型带镜像与重试
 #   5. 全过程写入日志，结果写入 ai_deps_status.txt，便于排查
 #
@@ -14,7 +14,7 @@ param(
     [string]$AppDir = $PSScriptRoot,
     [string]$ModelsDir = "",
     [string]$LogFile = "",
-    [string]$LlamaCppVersion = "0.2.90",
+    [string]$LlamaCppVersion = "",
     [switch]$SkipModel,
     [switch]$Quiet
 )
@@ -115,14 +115,19 @@ if (-not $python) {
         Write-Log "llama-cpp-python 已安装：$hasLlama" "Green"
         $status = "DEPS_OK"
     } else {
-        Write-Log "安装 llama-cpp-python==$LlamaCppVersion（固定稳定版本）..." "Yellow"
+        # PyPI 官方只有源码包（无 Windows wheel）；预编译 wheel 在 abetlen.github.io。
+        # 先用 --only-binary 尝试预编译 wheel（避免无编译器的机器在 PyPI 上白等几分钟源码构建），
+        # 都失败后再回退源码编译。默认用最新版以兼容新模型（旧 0.2.90 不支持 Qwen3.5 等新模型）。
+        # 注意：abetlen.github.io 索引页响应较慢（实测约 70 秒），超时需给足 120 秒，否则会误放弃预编译包。
+        $pkg = "llama-cpp-python" + $(if ($LlamaCppVersion) { "==$LlamaCppVersion" } else { "" })
+        Write-Log "安装 $pkg（优先预编译 wheel，失败再尝试源码编译）..." "Yellow"
         & $python -m pip install --upgrade pip --quiet 2>$null | Out-Null
 
         $attempts = @(
-            @("llama-cpp-python==$LlamaCppVersion"),
-            @("llama-cpp-python==$LlamaCppVersion", "--extra-index-url", "https://abetlen.github.io/llama-cpp-python/whl/cpu"),
-            @("llama-cpp-python==$LlamaCppVersion", "-i", "https://pypi.tuna.tsinghua.edu.cn/simple"),
-            @("llama-cpp-python")
+            (@("--only-binary=:all:", "--timeout", "120", "--retries", "1", "--extra-index-url", "https://abetlen.github.io/llama-cpp-python/whl/cpu", $pkg)),
+            (@("--only-binary=:all:", "--timeout", "15", "--retries", "1", "-i", "https://pypi.tuna.tsinghua.edu.cn/simple", $pkg)),
+            @("--timeout", "60", $pkg, "-i", "https://pypi.tuna.tsinghua.edu.cn/simple"),
+            @("--timeout", "60", $pkg)
         )
         $installed = $false
         foreach ($a in $attempts) {
@@ -143,6 +148,8 @@ if (-not $python) {
             }
         } else {
             Write-Log "llama-cpp-python 安装失败，本地 AI 不可用（仍可使用云端 API）" "Red"
+            Write-Log "常见原因：预编译 wheel 源（abetlen.github.io）响应超时或不可达，且本机未安装 C++ 编译环境" "Yellow"
+            Write-Log "如需源码编译，请先安装 Visual Studio Build Tools（勾选 C++ 桌面开发）后重试；详细输出见日志" "Yellow"
             $status = "DEPS_FAIL"
         }
     }
@@ -150,7 +157,9 @@ if (-not $python) {
 
 # ===== 下载模型 =====
 if (-not $SkipModel) {
-    $model = Get-ChildItem "$ModelsDir\*.gguf" -ErrorAction SilentlyContinue | Select-Object -First 1
+    # 同时检查包内 models 目录，避免 download_model.ps1 已下载到默认目录时又重复下载 500MB
+    $pkgModelsDir = Join-Path $AppDir "python\input_methods\ai_ime\models"
+    $model = (@(Get-ChildItem "$ModelsDir\*.gguf" -ErrorAction SilentlyContinue) + @(Get-ChildItem "$pkgModelsDir\*.gguf" -ErrorAction SilentlyContinue)) | Select-Object -First 1
     if ($model) {
         $mb = [math]::Round($model.Length / 1MB, 1)
         Write-Log "模型已存在：$($model.Name) ($mb MB)" "Green"
@@ -159,7 +168,9 @@ if (-not $SkipModel) {
         $dl = Join-Path $PSScriptRoot "download_model.ps1"
         if (Test-Path $dl) {
             Write-Log "开始下载本地模型（约 500MB，带镜像重试）..." "Cyan"
-            & $dl -ModelsDir $ModelsDir
+            # 用独立子进程运行 download_model.ps1：它内部用 exit 返回退出码，
+            # 若直接用 & 在当前进程调用会连本脚本一起退出，导致状态文件写不进去。
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $dl -ModelsDir $ModelsDir
             if ($LASTEXITCODE -eq 0) {
                 $status = "$status+MODEL_OK"
             } else {
@@ -178,4 +189,5 @@ try {
 } catch {}
 
 Write-Log "=== 结束，状态：$status ===" "Cyan"
-exit 0
+$finalOk = ($status -like "DEPS_OK*") -and ($SkipModel -or $status -like "*MODEL_OK")
+if ($finalOk) { exit 0 } else { exit 1 }

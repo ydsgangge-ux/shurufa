@@ -70,6 +70,21 @@ def _find_system_python():
         except Exception:
             pass
 
+    # 补充常见安装位置：与 install_ai_deps.ps1 保持一致，避免 PIMELauncher
+    # 未继承用户 PATH 时找不到已安装 llama_cpp 的 Python
+    import glob
+    extra_dirs = [
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Python"),
+        "C:\\",
+    ]
+    for base in extra_dirs:
+        if not base or not os.path.isdir(base):
+            continue
+        pattern = os.path.join(base, "Python3*", "python.exe") if base != "C:\\" else r"C:\Python3*\python.exe"
+        for exe in sorted(glob.glob(pattern)):
+            if "PIME" not in exe and exe not in candidates:
+                candidates.append(exe)
+
     def _is_64bit(path):
         try:
             r = subprocess.run([path, "-c", "import sys; print(sys.maxsize > 2**32)"],
@@ -130,12 +145,17 @@ def _find_server_script():
 def _find_model_path():
     """查找 .gguf 模型文件"""
     base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ime_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    install_root = os.path.dirname(os.path.dirname(os.path.dirname(ime_dir)))
     home = os.path.expanduser("~")
     search_dirs = [
         base_dir,
         os.path.join(base_dir, "models"),
         # 安装态：download_model.ps1 的下载目标目录
         os.path.join(base_dir, "ai_ime", "models"),
+        # 安装根目录下的 models（install_ai_deps.bat 的 MODELS 回退位置）
+        os.path.join(install_root, "models"),
+        os.path.join(install_root, "python", "input_methods", "ai_ime", "models"),
         home,
         os.path.join(home, "models"),
         # 用户手动下载的模型通常在这里

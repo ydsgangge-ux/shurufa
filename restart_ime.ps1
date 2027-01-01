@@ -1,19 +1,28 @@
-$regPath = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\AI IME_is1"
+﻿$regPaths = @(
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\AI IME_is1",
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AI IME_is1"
+)
 $installDir = $null
 
-if (Test-Path $regPath) {
-    $installDir = (Get-ItemProperty -Path $regPath -Name InstallLocation -ErrorAction SilentlyContinue).InstallLocation
+foreach ($regPath in $regPaths) {
+    if (Test-Path $regPath) {
+        $installDir = (Get-ItemProperty -Path $regPath -Name InstallLocation -ErrorAction SilentlyContinue).InstallLocation
+        if ($installDir) { break }
+    }
 }
+if ($installDir) { $installDir = $installDir.TrimEnd('\') }
 
 if (-not $installDir) {
     $pf = [Environment]::GetFolderPath("ProgramFilesX86")
+    $pf64 = [Environment]::GetFolderPath("ProgramFiles")
     $paths = @(
         "$pf\AI_IME",
+        "$pf64\AI_IME",
         "$pf\PIME"
     )
     foreach ($p in $paths) {
-        if (Test-Path "$p\PIMELauncher.exe") {
-            $installDir = $p
+        if ($p -and (Test-Path "$p\PIMELauncher.exe")) {
+            $installDir = $p.TrimEnd('\')
             break
         }
     }
@@ -32,15 +41,8 @@ if (-not (Test-Path $launcher)) {
     exit 1
 }
 
-# 检查管理员权限
+# 普通用户重启自己启动的输入法进程无需管理员权限；若当前已是管理员，启动阶段会降权拉起。
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
-    Write-Host "[WARNING] Not running as Administrator!"
-    Write-Host "  Restarting with elevated privileges..."
-    $script = $MyInvocation.MyCommand.Path
-    Start-Process powershell -Verb RunAs -ArgumentList "-ExecutionPolicy Bypass -File `"$script`""
-    exit 0
-}
 
 Write-Host "========================================"
 Write-Host "  AI IME Restart Tool"
@@ -54,7 +56,7 @@ taskkill /F /T /IM PIMELauncher.exe 2>$null
 
 # 2. 兜底：杀掉 AI_IME 目录下的残留 python 进程
 Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" 2>$null |
-    Where-Object { $_.ExecutablePath -like "*AI_IME*" -or $_.CommandLine -like "*AI_IME*" } |
+    Where-Object { $_.ExecutablePath -like "$installDir\*" -or $_.ExecutablePath -like "*AI_IME*" -or $_.ExecutablePath -like "*PIME*" } |
     ForEach-Object {
         Write-Host "  Killing leftover python PID: $($_.ProcessId)"
         Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
@@ -77,7 +79,12 @@ if ($stillRunning) {
 
 Write-Host ""
 Write-Host "[3/4] Starting PIMELauncher..."
-Start-Process $launcher
+if ($isAdmin) {
+    # 通过 explorer.exe 启动，使 PIMELauncher 使用普通（非提权）用户令牌运行
+    Start-Process explorer.exe -ArgumentList ('"{0}"' -f $launcher)
+} else {
+    Start-Process $launcher
+}
 
 Write-Host ""
 Write-Host "[4/4] Waiting for Python server to initialize..."

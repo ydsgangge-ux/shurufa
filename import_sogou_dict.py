@@ -273,6 +273,37 @@ def merge_into_base(sogou_path, base_path):
         new_count, os.path.basename(base_path), len(existing)))
 
 
+def _dedupe_tsv_file(path):
+    """Deduplicate a user-dict TSV file in place (pinyin<TAB>word<TAB>freq)."""
+    if not os.path.isfile(path):
+        return 0
+    deduped = {}
+    with open(path, 'r', encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = line.split('\t')
+            if len(parts) < 2:
+                continue
+            py, word = parts[0].strip(), parts[1].strip()
+            freq = 5000
+            if len(parts) >= 3:
+                try:
+                    freq = int(parts[2].strip())
+                except ValueError:
+                    pass
+            key = (py, word)
+            if key not in deduped or freq > deduped[key]:
+                deduped[key] = freq
+    sorted_entries = sorted(deduped.items(), key=lambda x: (x[0][0], -x[1]))
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('# Sogou imported words (user dict, hot-reloaded by AI IME)\n')
+        for (py, word), freq in sorted_entries:
+            f.write('{}\t{}\t{}\n'.format(py, word, freq))
+    return len(deduped)
+
+
 def main():
     if len(sys.argv) < 2:
         print("Sogou Dictionary Importer for AI IME")
@@ -283,24 +314,24 @@ def main():
         print("  python import_sogou_dict.py --merge")
         print("")
         print("Steps:")
-        print("  1. Download .scel files from:")
-        print("     https://pinyin.sogou.com/dict/")
+        print("  1. Download .scel files from: https://pinyin.sogou.com/dict/")
         print("  2. Run: python import_sogou_dict.py <scel_file_or_dir>")
-        print("  3. Run: python import_sogou_dict.py --merge")
-        print("     (merges into base_dict.txt, reload input method to activate)")
+        print("     (writes to %APPDATA%\\AI_IME\\dicts\\sogou_imported.txt;")
+        print("      hot-reloads in ~1s, no admin / restart required)")
         print("")
         sys.exit(0)
 
     arg = sys.argv[1]
 
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    data_dir = os.path.join(script_dir, "ai_ime", "data")
-    sogou_path = os.path.join(data_dir, "sogou_imported.txt")
-    base_path = os.path.join(data_dir, "base_dict.txt")
+    user_dict_dir = os.environ.get("AI_IME_USER_DICT_DIR") or os.path.join(
+        os.environ.get("APPDATA", os.path.expanduser("~")), "AI_IME", "dicts")
+    if not os.path.isdir(user_dict_dir):
+        os.makedirs(user_dict_dir)
+    sogou_path = os.path.join(user_dict_dir, "sogou_imported.txt")
 
     if arg == "--merge":
-        print("Merging sogou_imported.txt into base_dict.txt...")
-        merge_into_base(sogou_path, base_path)
+        total = _dedupe_tsv_file(sogou_path)
+        print("User dictionary cleaned/deduplicated: {} entries ({})".format(total, sogou_path))
         return
 
     # Collect .scel files
@@ -328,9 +359,10 @@ def main():
 
     print("")
     print("Total: {} entries imported".format(total))
+    total_unique = _dedupe_tsv_file(sogou_path)
     print("")
-    print("Next step: merge into base dictionary:")
-    print("  python import_sogou_dict.py --merge")
+    print("Saved {} unique words to user dictionary: {}".format(total_unique, sogou_path))
+    print("AI IME hot-reloads user dictionaries within ~1s (no restart needed).")
 
 
 if __name__ == '__main__':

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿# AI IME - 下载本地模型（带镜像与重试）
+﻿# AI IME - 下载本地模型（带镜像与重试）
 # 用法：.\download_model.ps1 [-ModelsDir <目录>]
 # 模型：Qwen3.5-0.8B-Instruct-GGUF (Q4_K_M, 2026 年新模型，约 500MB)
 
@@ -34,10 +34,10 @@ Write-Host ("Model : " + $ModelName)
 Write-Host ("Target: " + $ModelPath)
 Write-Host ""
 
-# 官方 + 国内镜像，逐个尝试
+# 国内镜像优先（直连 huggingface 失败时 WebClient 默认超时较长，先走镜像可快速完成）
 $urls = @(
-    ("https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/" + $ModelName),
-    ("https://hf-mirror.com/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/" + $ModelName)
+    ("https://hf-mirror.com/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/" + $ModelName),
+    ("https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/" + $ModelName)
 )
 
 $tempPath = $ModelPath + ".download"

@@ -72,11 +72,20 @@ def _find_dict_dir():
 
 DATA_DIR = _find_dict_dir()
 BASE_DICT = os.path.join(DATA_DIR, "base_dict.txt")
-THUOCL_DIR = os.path.join(DATA_DIR, "thuocl")
-EXPANDED_FILE = os.path.join(DATA_DIR, "expanded.json")
+# 新增词条写入用户词库目录：普通用户可写、重装不丢、输入法约 1 秒自动热加载
+USER_DICT_DIR = os.environ.get("AI_IME_USER_DICT_DIR") or os.path.join(
+    os.environ.get("APPDATA", os.path.expanduser("~")), "AI_IME", "dicts")
+USER_EXPANDED_DICT = os.path.join(USER_DICT_DIR, "expanded_lexicon.txt")
+USER_ROOT_DIR = os.path.dirname(USER_DICT_DIR)
+THUOCL_DIR = os.path.join(USER_ROOT_DIR, "thuocl")
+EXPANDED_FILE = os.path.join(USER_ROOT_DIR, "expanded.json")
 
-# 确保 thuocl 目录存在
-os.makedirs(THUOCL_DIR, exist_ok=True)
+# 确保用户目录存在（绝不往 Program Files 安装目录写文件，避免权限异常）
+try:
+    os.makedirs(THUOCL_DIR, exist_ok=True)
+    os.makedirs(USER_DICT_DIR, exist_ok=True)
+except OSError:
+    pass
 
 # ===== 内置领域映射 =====
 # key: 用户输入的领域名 → (THUOCL文件, 显示名, 条数)
@@ -130,21 +139,36 @@ def _load_base_dict():
 
 
 def _add_pinyin(words):
-    """为词语列表添加拼音
-
-    Args:
-        words: [word, ...] 或 [(word, freq), ...]
-
-    Returns:
-        [(pinyin, word, freq), ...]
-    """
+    """为词语列表添加拼音（pypinyin 优先，无 pip/离线时回退到随包单字拼音表）"""
+    py_func = None
     try:
         from pypinyin import pinyin, Style
+        py_func = lambda w: " ".join(p[0] for p in pinyin(w, style=Style.NORMAL))
     except ImportError:
-        print("[INFO] 正在安装 pypinyin...")
-        import subprocess
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "pypinyin", "-q"])
-        from pypinyin import pinyin, Style
+        try:
+            import subprocess
+            subprocess.call([sys.executable, "-m", "pip", "install", "pypinyin", "-q"], timeout=120)
+            from pypinyin import pinyin, Style
+            py_func = lambda w: " ".join(p[0] for p in pinyin(w, style=Style.NORMAL))
+        except Exception:
+            py_func = None
+
+    table = None
+    if py_func is None:
+        print("[INFO] pypinyin 不可用，使用随包单字拼音表离线注音")
+        table = {}
+        hz_path = os.path.join(DATA_DIR, "hanzi_pinyin.txt")
+        try:
+            with open(hz_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split("\t")
+                    if len(parts) >= 2 and parts[0] and parts[1]:
+                        table[parts[0]] = parts[1].strip().lower()
+        except OSError:
+            pass
 
     results = []
     for item in words:
@@ -157,8 +181,13 @@ def _add_pinyin(words):
             continue
 
         try:
-            py = pinyin(word, style=Style.NORMAL)
-            pinyin_key = " ".join(p[0] for p in py)
+            if py_func is not None:
+                pinyin_key = py_func(word)
+            else:
+                if not all('\u4e00' <= ch <= '\u9fff' for ch in word):
+                    continue
+                syls = [table.get(ch) for ch in word]
+                pinyin_key = " ".join(syls) if all(syls) else ""
         except Exception:
             continue
 
@@ -330,16 +359,36 @@ def _generate_by_llm(domain, existing, n=200):
     return new_entries
 
 
+def _load_tsv_entries(path):
+    entries = {}
+    if os.path.isfile(path):
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split("\t")
+                if len(parts) >= 2:
+                    py, word = parts[0].strip(), parts[1].strip()
+                    try:
+                        freq = int(parts[2]) if len(parts) >= 3 else 5000
+                    except ValueError:
+                        freq = 5000
+                    key = (py, word)
+                    if key not in entries or freq > entries[key]:
+                        entries[key] = freq
+    return entries
+
+
 def _merge_to_dict(new_entries):
-    """将新词条合并到 base_dict.txt"""
+    """将新词条合并到用户词库 expanded_lexicon.txt（自动热加载，无需管理员）"""
     if not new_entries:
         print("没有新词条需要合并")
         return 0
 
-    # 读取现有词库
-    existing = _load_base_dict()
+    # 只读写用户扩展词文件，绝不把几万/几十万条基础词库写进用户目录
+    existing = _load_tsv_entries(USER_EXPANDED_DICT)
 
-    # 合并
     added = 0
     for py, word, freq in new_entries:
         key = (py, word)
@@ -354,46 +403,34 @@ def _merge_to_dict(new_entries):
         print("没有新词条需要写入")
         return 0
 
-    # 检查写入权限（Program Files 需要管理员）
-    try:
-        with open(BASE_DICT, "r", encoding="utf-8") as f:
-            pass
-    except PermissionError:
-        print("\n[ERROR] 没有写入权限！请用管理员身份运行 PowerShell")
-        print("  右键 PowerShell → 以管理员身份运行")
-        print("  然后重新执行: python expand_lexicon.py <domain>")
-        return 0
-    comments = []
-    if os.path.isfile(BASE_DICT):
-        with open(BASE_DICT, "r", encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("#") or not line.strip():
-                    comments.append(line.rstrip("\n"))
-
     sorted_entries = sorted(existing.items(), key=lambda x: (x[0][0], -x[1]))
-
-    with open(BASE_DICT, "w", encoding="utf-8") as f:
-        for line in comments:
-            f.write(line + "\n")
+    os.makedirs(USER_DICT_DIR, exist_ok=True)
+    with open(USER_EXPANDED_DICT, "w", encoding="utf-8") as f:
+        f.write("# Expanded by expand_lexicon.py (user dict, hot-reloaded)\n")
         for (py, word), freq in sorted_entries:
             f.write("{}\t{}\t{}\n".format(py, word, freq))
 
-    print("写入 {} 条新词条到 {} (总量: {})".format(added, os.path.basename(BASE_DICT), len(existing)))
+    print("写入 {} 条新/更新词条到用户词库 {} (本文件共 {} 条)".format(
+        added, USER_EXPANDED_DICT, len(existing)))
     return added
 
 
 def _save_expanded_record(domain, count):
     """记录已扩展的领域"""
-    records = {}
-    if os.path.isfile(EXPANDED_FILE):
-        try:
-            with open(EXPANDED_FILE, "r", encoding="utf-8") as f:
-                records = json.load(f)
-        except Exception:
-            pass
-    records[domain] = {"count": count, "time": str(os.path.getmtime(BASE_DICT))}
-    with open(EXPANDED_FILE, "w", encoding="utf-8") as f:
-        json.dump(records, f, ensure_ascii=False, indent=2)
+    try:
+        records = {}
+        if os.path.isfile(EXPANDED_FILE):
+            try:
+                with open(EXPANDED_FILE, "r", encoding="utf-8") as f:
+                    records = json.load(f)
+            except Exception:
+                pass
+        mtime = os.path.getmtime(USER_EXPANDED_DICT) if os.path.isfile(USER_EXPANDED_DICT) else 0
+        records[domain] = {"count": count, "time": str(mtime)}
+        with open(EXPANDED_FILE, "w", encoding="utf-8") as f:
+            json.dump(records, f, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
 
 
 def expand_domain(domain):
@@ -439,7 +476,7 @@ def expand_domain(domain):
     print("\n合并到词库...")
     added = _merge_to_dict(new_entries)
     _save_expanded_record(domain, added)
-    print("\n完成！重启输入法后生效。")
+    print("\n完成！已写入用户词库，输入法约 1 秒自动热加载生效（无需重启、无需管理员）。")
 
 
 def list_domains():
@@ -462,11 +499,11 @@ def list_domains():
 
 
 def expand_all():
-    """导入所有内置领域"""
+    """导入所有内置领域（THUOCL 文件存在时导入用户词库；缺失时提示改用单领域 LLM 生成）"""
     existing = _load_base_dict()
     print("现有词库: {} 条".format(len(existing)))
 
-    total_added = 0
+    all_new = []
     seen = set()
     for key, (filename, display_name, _) in BUILTIN_DOMAINS.items():
         if filename in seen:
@@ -475,35 +512,17 @@ def expand_all():
 
         filepath = os.path.join(THUOCL_DIR, filename)
         if not os.path.isfile(filepath):
-            print("\n跳过 {} (文件不存在)".format(display_name))
+            print("\n跳过 {} (THUOCL 文件未安装；可改选单个领域使用云端 LLM 生成)".format(display_name))
             continue
 
         print("\n--- {} ---".format(display_name))
         new_entries = _import_thuocl(filepath, existing)
         if new_entries:
-            for py, word, freq in new_entries:
-                key_e = (py, word)
-                if key_e not in existing:
-                    existing[key_e] = freq
-                    total_added += 1
+            all_new.extend(new_entries)
             _save_expanded_record(key, len(new_entries))
 
-    if total_added > 0:
-        # 写入词库
-        comments = []
-        if os.path.isfile(BASE_DICT):
-            with open(BASE_DICT, "r", encoding="utf-8") as f:
-                for line in f:
-                    if line.startswith("#") or not line.strip():
-                        comments.append(line.rstrip("\n"))
-        sorted_entries = sorted(existing.items(), key=lambda x: (x[0][0], -x[1]))
-        with open(BASE_DICT, "w", encoding="utf-8") as f:
-            for line in comments:
-                f.write(line + "\n")
-            for (py, word), freq in sorted_entries:
-                f.write("{}\t{}\t{}\n".format(py, word, freq))
-
-    print("\n总计新增: {} 条".format(total_added))
+    total_added = _merge_to_dict(all_new) if all_new else 0
+    print("\n总计新增/更新: {} 条（写入用户词库，自动热加载）".format(total_added))
 
 
 def main():

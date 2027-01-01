@@ -47,7 +47,7 @@ def run_expand(arg):
 def restart_prompt():
     print()
     print("=" * 44)
-    print("  词库已更新! 是否重启输入法使新词生效?")
+    print("  词库已更新! 输入法约1秒自动热加载，也可选择重启")
     print("=" * 44)
     print()
     r = input("重启输入法? (Y/N): ").strip().upper()

@@ -701,3 +701,68 @@ quan ye cha                 	犬夜叉	700
 ji qi mao                   	机器猫	700
 mo ka shao nv ying          	魔卡少女樱	700
 mei zhan                    	美战	700
+
+# ===== 2025-2026 年度网络流行语 =====
+# 来源：国家语言资源监测中心、咬文嚼字、语言文字周报、青年十大热词、B站/小红书/抖音 2025-2026 年度榜单
+shen du qiu suo             	深度求索	900
+jing zi ji yi bei           	敬自己一杯	900
+zhu wo po ding              	助我破鼎	900
+ji chu bu ji chu            	基础不基础	900
+lang lang shan xiao yao guai	浪浪山小妖怪	900
+cun ka                      	村咖	900
+lai cai                     	来财	900
+ren xing                    	韧性	900
+zhu li ren                  	主理人	900
+ji pai zhu li ren           	鸡排主理人	900
+xie xiu                     	邪修	900
+mo wan                      	魔丸	900
+ling zhu                    	灵珠	900
+gao ya ren shi              	高雅人士	900
+wu chuang tian jia          	误闯天家	900
+dang ge shi er ban          	当个事儿办	900
+pin hao fan                 	拼好饭	900
+pin hao chuang              	拼好床	900
+pin hao piao                	拼好票	900
+cong cong rong rong         	从从容容	900
+lian gun dai pa             	连滚带爬	900
+ju shen zhi neng            	具身智能	900
+su chao                     	苏超	900
+sai bo dui zhang            	赛博对账	900
+huo ren gan                 	活人感	900
+gu zi                       	谷子	900
+yu zhi cai                  	预制菜	900
+qing xu xiao fei            	情绪消费	900
+chu dai tong shi            	初代同事	900
+wo nang lv you              	窝囊旅游	900
+yong gan xiao yang          	勇敢小羊	900
+pin dou                     	拼豆	900
+wa yi                       	娃衣	900
+gou zhi                     	钩织	900
+shou zhang                  	手帐	900
+shou chuan                  	手串	900
+sheng ka                    	生咖	900
+ci yuan                     	词元	900
+shou cuo                    	手搓	900
+shou cuo jing ji            	手搓经济	900
+hang bao le                 	夯爆了	900
+bu shao xin                 	不烧心	900
+ai ni lao ji                	爱你老己	900
+lao ji                      	老己	900
+da jie guo                  	大结果	900
+yi ren gong si              	一人公司	900
+xin da zhong wen yi         	新大众文艺	900
+shu zi yuan gong            	数字员工	900
+zhong guo ren neng fei      	中国人能飞	900
+duan ju                     	短剧	900
+xing fu zhe tui rang        	幸福者退让	900
+chun guo ri zi              	纯过日子	900
+bu chi ya li                	不吃压力	900
+ao de sai shi qi            	奥德赛时期	900
+zhong guo gou wu kai xiang  	中国购物开箱	900
+jiu ye you hao xing         	就业友好型	900
+yan su pin jian             	严肃品鉴	900
+dong ni yi si               	懂你意思	900
+chao ji zhou mo             	超级周末	900
+wei duan ju                 	微短剧	900
+fan nei juan                	反内卷	900
+zhi neng xiang shan         	智能向善	900

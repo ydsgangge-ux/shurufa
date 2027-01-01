@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+﻿# -*- coding: ascii -*-
 # Register AI IME to TSF (requires admin)
 # Fix: .reg UTF-8 import lost Description string value
 # Note: All Chinese chars use Unicode escape; paths use $PSScriptRoot to avoid PS5 GBK decoding issues

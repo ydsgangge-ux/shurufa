@@ -1,4 +1,4 @@
-﻿﻿# AI 输入法 - 一键安装脚本
+﻿# AI 输入法 - 一键安装脚本
 # 在管理员 PowerShell 中运行
 # 用法：右键 → 以管理员身份运行 PowerShell → .\install.ps1
 
