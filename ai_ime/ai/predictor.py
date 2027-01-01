@@ -63,6 +63,9 @@ class AIPredictor:
     # 上下文长度：传入最近多少字给 AI
     CONTEXT_LEN = 50
 
+    # 生成结果提取：连续汉字片段
+    _HANZI_CHUNK_RE = re.compile(r"[\u4e00-\u9fff]+")
+
     def __init__(self):
         self.local_llm = get_local_llm()
         self.cloud = get_cloud_client()
@@ -70,19 +73,38 @@ class AIPredictor:
         self._context = ""
         self._lock = threading.Lock()
 
+        # 提前预测结果：(拼音前3字符, 前文) -> 词 | 占位符（线程安全）
+        self._early_results = {}
+        self._early_lock = threading.Lock()
+
         # 异步结果
         self._ai_results = []
         self._ai_ready = False
         self._ai_request_id = 0
 
-        # 引擎状态日志
+        # 引擎探测放到后台线程做：is_available() 会发 HTTP 请求甚至拉起本地服务，
+        # 放在这里会阻塞输入法切换（实测 0.5~2 秒），切换瞬间必须零阻塞
+        self._engines = []
+        threading.Thread(target=self._probe_engines, daemon=True).start()
+
+    def _probe_engines(self):
+        """后台探测可用引擎（不触发本地服务自动启动）"""
         engines = []
-        if self.local_llm.is_available():
-            engines.append("local-llm")
-        if self.cloud.is_available():
-            engines.append("cloud")
-        if self.ollama.is_available():
-            engines.append("ollama")
+        try:
+            if self.local_llm.is_available_fast():
+                engines.append("local-llm")
+        except Exception:
+            pass
+        try:
+            if self.cloud.is_available():
+                engines.append("cloud")
+        except Exception:
+            pass
+        try:
+            if self.ollama.is_available():
+                engines.append("ollama")
+        except Exception:
+            pass
         self._engines = engines
 
     def set_context(self, text: str):
@@ -162,6 +184,169 @@ class AIPredictor:
 
         thread = threading.Thread(target=_worker, daemon=True)
         thread.start()
+
+    def request_pinyin_predict(self, pinyin: str, candidates: List[str], n: int = 1):
+        """异步请求：结合当前拼音 + 前文，从候选词中挑一个最可能的。
+
+        与上下文续写不同：这里明确告知模型"用户正在打什么拼音"以及"有哪些候选"，
+        要求它只从候选里选，因此结果天然与拼音相关；调用方还会二次校验。
+        """
+        if not candidates:
+            return
+
+        with self._lock:
+            self._ai_request_id += 1
+            request_id = self._ai_request_id
+            self._ai_ready = False
+            self._ai_results = []
+
+        def _worker():
+            result = None
+            ctx_short = self._get_context_short()
+            cands = list(candidates[:20])
+
+            # 1. 本地 LLM（最快）
+            try:
+                if self.local_llm.is_available():
+                    messages = self._build_pinyin_messages(pinyin, ctx_short, cands)
+                    result = self.local_llm.chat(messages, max_tokens=8)
+                    if result:
+                        self._debug_log("local pinyin result: '{}' (py='{}')".format(result, pinyin))
+            except Exception:
+                result = None
+
+            # 2. Ollama 降级
+            if not result:
+                try:
+                    if self.ollama.is_available():
+                        messages = self._build_pinyin_messages(pinyin, ctx_short, cands)
+                        result = self.ollama.chat(messages, max_tokens=10)
+                except Exception:
+                    result = None
+
+            # 3. 云端降级
+            if not result:
+                try:
+                    if self.cloud.is_available():
+                        messages = self._build_pinyin_messages(pinyin, ctx_short, cands)
+                        result = self.cloud.chat(messages, max_tokens=20)
+                except Exception:
+                    result = None
+
+            with self._lock:
+                if request_id != self._ai_request_id:
+                    return
+                if result:
+                    words = self._parse_candidate_pick(result, cands)
+                    self._ai_results = words[:n]
+                else:
+                    self._debug_log("pinyin predict: all engines failed (py='{}')".format(pinyin))
+                self._ai_ready = True
+
+        thread = threading.Thread(target=_worker, daemon=True)
+        thread.start()
+
+    def _build_pinyin_messages(self, pinyin: str, context_short: str,
+                               candidates: List[str]) -> List[dict]:
+        """构建"给定拼音+候选+前文，选最可能候选"的提示词"""
+        cand_text = "、".join(candidates)
+        system = ("你在做中文输入法候选推荐。用户正在输入拼音“{}”，候选词有：{}。"
+                  "请结合前文，只输出其中最符合语境的一个候选词，"
+                  "不要解释、不要标点、不要编号。").format(pinyin, cand_text)
+        messages = [{"role": "system", "content": system}]
+        if context_short and len(context_short) >= 2:
+            messages.append({"role": "user", "content": "前文：{}".format(context_short)})
+        messages.append({"role": "user", "content": "拼音：{}，选哪个？".format(pinyin)})
+        return messages
+
+    def _parse_candidate_pick(self, result: str, candidates: List[str]) -> List[str]:
+        """从模型输出中解析出落在候选集合内的词（按长度降序取最匹配的）"""
+        text = (result or "").strip()
+        if not text:
+            return []
+        if text in candidates:
+            return [text]
+        hits = [c for c in candidates if c and c in text]
+        hits.sort(key=len, reverse=True)
+        return hits
+
+    # ===== 云端可用性 =====
+
+    def has_cloud(self) -> bool:
+        """是否配置了云端 key（只有云端模型才具备拼音→汉字生成能力）"""
+        try:
+            return bool(self.cloud.is_available())
+        except Exception:
+            return False
+
+    # ===== 提前预测：第3个字母就发起，避免最后一击卡顿 =====
+
+    _EARLY_PENDING = object()
+
+    def request_early_word(self, frag: str, ctx_key: str):
+        """后台发起提前预测（不阻塞按键）
+
+        只发送"拼音前3个字符 + 已上屏文字"，要求输出 2-4 字词/短语。
+        用户继续打后续字母的过程中结果就绪，由 take_early_word() 取走。
+        """
+        key = (frag, ctx_key)
+        with self._early_lock:
+            if key in self._early_results:
+                return
+            self._early_results[key] = self._EARLY_PENDING
+        ctx = self._get_context_short()
+
+        def _work():
+            raw = None
+            try:
+                messages = self._build_early_messages(frag, ctx)
+                # 优先云端（质量最好）；没配 key 时退回本地模型
+                if self.has_cloud():
+                    raw = self.cloud.chat(messages, max_tokens=16, timeout=6)
+                if not raw:
+                    raw = self.local_llm.chat(messages, max_tokens=16, timeout=8)
+            except Exception:
+                raw = None
+            word = None
+            if raw:
+                w = self._parse_generated(raw)
+                if w and len(w) >= 2:
+                    word = w
+            with self._early_lock:
+                if len(self._early_results) > 100:
+                    self._early_results.clear()
+                self._early_results[key] = word
+
+        threading.Thread(target=_work, daemon=True).start()
+
+    def take_early_word(self, frag: str, ctx_key: str) -> Optional[str]:
+        """取已完成的提前预测结果；仍在计算返回 None（不阻塞）"""
+        with self._early_lock:
+            value = self._early_results.get((frag, ctx_key))
+        if isinstance(value, str) and value:
+            return value
+        return None
+
+    def _build_early_messages(self, frag: str, context_short: str) -> List[dict]:
+        messages = [{"role": "system", "content": (
+            "你是中文输入法。根据用户已经打出的文字和正在输入的一小段拼音，"
+            "预测接下来最可能的一个词或短句，必须是2到4个汉字，不要输出单字。"
+            "只输出汉字，不要拼音、解释、标点。")}]
+        if context_short:
+            messages.append({"role": "user", "content": "已打文字：" + context_short})
+        messages.append({"role": "user", "content": "拼音片段：" + frag})
+        return messages
+
+    def _parse_generated(self, result: str) -> Optional[str]:
+        """从生成结果中提取第一个连续汉字片段，最长取前4个字"""
+        text = (result or "").strip()
+        if not text:
+            return None
+        m = self._HANZI_CHUNK_RE.search(text)
+        if not m:
+            return None
+        chunk = m.group(0)[:4]
+        return chunk or None
 
     def request_sentence_predict(self, pinyin: str, n: int = 3):
         """异步请求整句预测（云端优先，本地降级）"""

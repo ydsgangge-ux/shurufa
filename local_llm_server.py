@@ -135,6 +135,8 @@ class LLMHandler(BaseHTTPRequestHandler):
                             msgs[-1]["content"] = original + " /no_think"
                     messages = msgs
 
+                # 每次请求前清空上下文，避免上一次请求的内容污染本次预测
+                self.llm.reset()
                 r = self.llm.create_chat_completion(
                     messages=messages,
                     max_tokens=max_tokens,

@@ -30,7 +30,11 @@ $files = @(
     @("ai_ime\pinyin\dict_loader.py", "pinyin\dict_loader.py"),
     @("ai_ime\pinyin\parser.py", "pinyin\parser.py"),
     @("ai_ime\pinyin\syllables.py", "pinyin\syllables.py"),
+    @("ai_ime\pinyin\fuzzy.py", "pinyin\fuzzy.py"),
+    @("ai_ime\english_wordlist.py", "english_wordlist.py"),
     @("ai_ime\data\base_dict.txt", "data\base_dict.txt"),
+    @("ai_ime\data\spoken_dict.txt", "data\spoken_dict.txt"),
+    @("ai_ime\data\english_words.txt", "data\english_words.txt"),
     @("local_llm_server.py", "local_llm_server.py")
 )
 

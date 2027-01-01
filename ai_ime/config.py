@@ -10,10 +10,15 @@ import os
 # 写按键回调日志到 PIME 日志目录，方便验证输入法是否被触发
 DEBUG_LOG = True
 
+# ===== 按键行为 =====
+# 单击 Shift（0.3 秒内松开且期间没按过其他键）切换中/英文。
+# 不需要这个功能、或想避免 Shift+符号 误切时，改成 False（仍可用 Caps Lock / Win+Space 切换）。
+SHIFT_TAP_TOGGLE = True
+
 # ===== 候选显示 =====
 MAX_CANDIDATES = 9        # 候选词最大数量（不含0位AI预测）
-SEL_KEYS = "1234567890"   # 选词键（1-9对应候选，0对应AI预测）
-SEL_KEYS_NO_AI = "123456789"  # 无AI预测时的选词键
+SEL_KEYS = "1234567890"   # 选词键（1-9对应候选）
+SEL_KEYS_NO_AI = "123456789"  # 选词键（1-9对应候选，0键不使用）
 
 # ===== 翻页 =====
 PAGE_SIZE = 9             # 每页候选数（与 SEL_KEYS 对齐）
@@ -41,7 +46,7 @@ PUNCTUATION_MAP = {
     "_": "\uff3f",   # _  → ＿
     "+": "\uff0b",   # +  → ＋
     "~": "\uff5e",   # ~  → ～
-    "/": "\uff0f",   # /  → ／
+    "/": "\u3001",   # /  → 、（与主流中文输入法一致，顿号最常用）
     "\\": "\u3001",  # \  → 、
     # 基础标点
     ",": "\uff0c",   # ,  → ，
@@ -445,8 +450,39 @@ DATA_DIR = os.path.join(PACKAGE_DIR, "data")
 # 基础词库文件（第1期使用）
 DICT_PATH = os.path.join(DATA_DIR, "base_dict.txt")
 
+# 常用口语词库（追加加载到基础词库之上，优先命中口语化表达）
+SPOKEN_DICT_PATH = os.path.join(DATA_DIR, "spoken_dict.txt")
+
+# 领域词库（金融/AI/大模型/编程/计算机/成语/歇后语/网络语/诗词/动漫）
+DOMAIN_DICT_PATH = os.path.join(DATA_DIR, "domain_dict.txt")
+
+# 高频核心词库（base_dict 按词频取前 6 万条）
+# 用途：开机首次输入先加载它保证立刻可用，全量词库随后在后台补齐
+CORE_DICT_PATH = os.path.join(DATA_DIR, "core_dict.txt")
+
+# 用户级可写目录（普通用户无需管理员权限，安装/升级不会覆盖）
+# 用户记忆：%LOCALAPPDATA%\AI_IME\user_memory.json、bigram.json
+USER_DATA_DIR = os.environ.get("AI_IME_USER_DATA_DIR") or os.path.join(
+    os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "AI_IME")
+# 用户词库目录：aiime-dict 写入 %APPDATA%\AI_IME\dicts\*.txt，输入法启动/运行时自动合并
+USER_DICT_DIR = os.environ.get("AI_IME_USER_DICT_DIR") or os.path.join(
+    os.environ.get("APPDATA") or os.path.expanduser("~"), "AI_IME", "dicts")
+
 # 用户词频记忆文件（JSON 持久化）
-USER_MEMORY_PATH = os.path.join(DATA_DIR, "user_memory.json")
+USER_MEMORY_PATH = os.path.join(USER_DATA_DIR, "user_memory.json")
+# 旧版数据目录：user_memory.json / bigram.json 曾放在安装目录 data/ 下
+# （安装到 Program Files 后普通用户不可写，启动时会尝试迁移到 USER_DATA_DIR）
+LEGACY_DATA_DIR = DATA_DIR
+
+# ===== 模糊音（拼音容错）=====
+FUZZY_PINYIN_ENABLED = True     # zh/z、ch/c、sh/s、n/l、f/h、an/ang 等
+FUZZY_FREQ_FACTOR = 0.05        # 模糊候选词频降权系数（越小越靠后）
+
+# ===== 英文单词候选（中文模式下混输）=====
+ENABLE_ENGLISH_SUGGEST = True   # 是否启用英文单词匹配
+ENGLISH_WORDLIST_PATH = os.path.join(DATA_DIR, "english_words.txt")
+MAX_ENGLISH_CANDIDATES = 5      # 最多展示的英文候选数
+MIN_ENGLISH_PREFIX = 2          # 触发英文匹配的最短字母数
 
 # ===== 日志（PIME 标准日志位置）=====
 LOG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "PIME", "Log")

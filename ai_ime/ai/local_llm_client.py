@@ -20,7 +20,7 @@ import sys
 import time
 from typing import Optional, List
 
-LOCAL_LLM_HOST = "http://localhost:11435"
+LOCAL_LLM_HOST = "http://127.0.0.1:11435"
 DEFAULT_TIMEOUT = 2.0
 
 
@@ -37,22 +37,71 @@ def debug_log(msg):
         pass
 
 
+_SYSTEM_PYTHON_CACHE = None
+
+
 def _find_system_python():
-    """查找系统 Python（非 PIME 的 3.8 32位）"""
-    # 1. 环境变量中的 python
-    for name in ["python", "python3"]:
+    """查找能运行 llama-cpp-python 的系统 64 位 Python
+
+    关键点：
+    - PIME 自带的 Python 3.8 是 32 位的，无法运行 llama-cpp-python，必须排除
+    - 优先返回已经能 import llama_cpp 的解释器（避免选错解释器导致服务起不来）
+    - 返回绝对路径，供 subprocess 直接启动
+    """
+    global _SYSTEM_PYTHON_CACHE
+    if _SYSTEM_PYTHON_CACHE:
+        return _SYSTEM_PYTHON_CACHE
+
+    candidates = []
+    probes = [["py", "-3"], ["python"], ["python3"]]
+    for probe in probes:
         try:
-            result = subprocess.run(
-                [name, "-c", "import sys; print(sys.executable)"],
-                capture_output=True, text=True, timeout=3
-            )
-            if result.returncode == 0:
-                py_path = result.stdout.strip()
-                # 确认不是 PIME 的 Python
-                if "PIME" not in py_path:
-                    return name
+            cmd = list(probe) + ["-c", "import sys; print(sys.executable)"]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=4)
+            if result.returncode != 0:
+                continue
+            lines = [l.strip() for l in result.stdout.splitlines() if l.strip()]
+            if not lines:
+                continue
+            py_path = lines[-1]
+            if "PIME" in py_path or py_path in candidates:
+                continue
+            candidates.append(py_path)
         except Exception:
             pass
+
+    def _is_64bit(path):
+        try:
+            r = subprocess.run([path, "-c", "import sys; print(sys.maxsize > 2**32)"],
+                               capture_output=True, text=True, timeout=4)
+            return r.returncode == 0 and r.stdout.strip().endswith("True")
+        except Exception:
+            return False
+
+    def _has_llama(path):
+        try:
+            r = subprocess.run([path, "-c", "import llama_cpp; print('ok')"],
+                               capture_output=True, text=True, timeout=12)
+            return r.returncode == 0 and "ok" in r.stdout
+        except Exception:
+            return False
+
+    # 1. 首选：64 位且已装 llama_cpp
+    for path in candidates:
+        if _is_64bit(path) and _has_llama(path):
+            _SYSTEM_PYTHON_CACHE = path
+            return path
+
+    # 2. 其次：仅 64 位（依赖可能稍后由安装脚本补齐）
+    for path in candidates:
+        if _is_64bit(path):
+            _SYSTEM_PYTHON_CACHE = path
+            return path
+
+    # 3. 兜底：第一个候选
+    if candidates:
+        _SYSTEM_PYTHON_CACHE = candidates[0]
+        return _SYSTEM_PYTHON_CACHE
     return None
 
 
@@ -70,15 +119,27 @@ def _find_server_script():
     if os.path.isfile(script):
         return script
 
+    # 3. 安装态：ai_ime 是 base_dir 的子目录（如 input_methods\ai_ime）
+    script = os.path.join(base_dir, "ai_ime", "local_llm_server.py")
+    if os.path.isfile(script):
+        return script
+
     return None
 
 
 def _find_model_path():
     """查找 .gguf 模型文件"""
+    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    home = os.path.expanduser("~")
     search_dirs = [
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "models"),
-        os.path.expanduser("~"),
+        base_dir,
+        os.path.join(base_dir, "models"),
+        # 安装态：download_model.ps1 的下载目标目录
+        os.path.join(base_dir, "ai_ime", "models"),
+        home,
+        os.path.join(home, "models"),
+        # 用户手动下载的模型通常在这里
+        os.path.join(home, "Downloads"),
     ]
     for d in search_dirs:
         if not os.path.isdir(d):
@@ -106,6 +167,8 @@ class LocalLLMClient:
         self._start_time = 0          # 自动启动时间（用于延迟检测）
         self._last_check_time = 0     # 上次 is_available() 探测时间
         self._last_check_result = False  # 上次探测结果（缓存）
+        self._last_fast_check_time = 0     # 上次 is_available_fast() 探测时间
+        self._last_fast_result = False     # 上次快速探测结果（缓存）
 
     def _try_auto_start(self):
         """尝试自动启动 local_llm_server.py
@@ -117,7 +180,6 @@ class LocalLLMClient:
         """
         if self._server_started:
             return
-        self._server_started = True
 
         python = _find_system_python()
         if not python:
@@ -130,26 +192,52 @@ class LocalLLMClient:
             return
 
         model = _find_model_path()
-        cmd = [python, script, "--port", "11435", "--gpu", "-1"]
-        if model:
-            cmd.extend(["--model", model])
+        if not model:
+            debug_log("LocalLLM: no .gguf model found, skip auto-start")
+            return
+
+        cmd = [python, script, "--port", "11435", "--gpu", "-1", "--model", model]
+
+        # 服务端输出写入日志，便于排查启动失败
+        log_path = ""
+        try:
+            log_dir = os.path.join(os.environ.get("LOCALAPPDATA", ""), "PIME", "Log")
+            os.makedirs(log_dir, exist_ok=True)
+            log_path = os.path.join(log_dir, "local_llm_server.log")
+        except Exception:
+            pass
 
         try:
-            # 后台启动，不阻塞
             CREATE_NO_WINDOW = 0x08000000
-            subprocess.Popen(
-                cmd,
-                creationflags=CREATE_NO_WINDOW,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            if log_path:
+                logf = open(log_path, "a", encoding="utf-8", buffering=1)
+                subprocess.Popen(
+                    cmd,
+                    creationflags=CREATE_NO_WINDOW,
+                    stdout=logf,
+                    stderr=logf,
+                )
+            else:
+                subprocess.Popen(
+                    cmd,
+                    creationflags=CREATE_NO_WINDOW,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            self._server_started = True
             self._start_time = time.time()
-            debug_log("LocalLLM: auto-started {} (model={})".format(python, model or "auto"))
+            debug_log("LocalLLM: auto-started {} (model={}, log={})".format(
+                python, model, log_path or "none"))
         except Exception as e:
             debug_log("LocalLLM: auto-start failed: {}".format(e))
 
-    def chat(self, messages: List[dict], max_tokens: int = 20) -> Optional[str]:
-        """调用本地 LLM chat API"""
+    def chat(self, messages: List[dict], max_tokens: int = 20,
+             timeout: float = None) -> Optional[str]:
+        """调用本地 LLM chat API
+
+        timeout: 本次请求的超时时间（秒）。同步路径需要严格限制，
+                 避免单次按键被模型推理拖住太久。
+        """
         # 如果服务不可用且未尝试启动，先尝试自动启动
         if self._available is None:
             self.is_available()
@@ -163,7 +251,7 @@ class LocalLLMClient:
             req = urllib.request.Request(url, data=payload, headers={
                 "Content-Type": "application/json",
             })
-            resp = urllib.request.urlopen(req, timeout=self.timeout)
+            resp = urllib.request.urlopen(req, timeout=timeout or self.timeout)
             data = json.loads(resp.read().decode("utf-8"))
             content = data.get("message", {}).get("content", "")
             self._available = True
@@ -171,6 +259,33 @@ class LocalLLMClient:
         except Exception:
             self._available = False
             return None
+
+    def is_available_fast(self, timeout: float = 0.15) -> bool:
+        """快速探测服务是否就绪（不触发自动启动）
+
+        用于按键同步路径：延迟必须极低，服务没起来就直接放弃，
+        绝不能在这里拉起进程（会让当次按键卡好几秒）。
+        探测结果缓存 5 秒，避免每次按键都发请求。
+        """
+        now = time.time()
+        if now - self._last_fast_check_time < 5.0:
+            return self._last_fast_result
+
+        self._last_fast_check_time = now
+        ok = False
+        try:
+            url = "{}/api/health".format(self.host)
+            req = urllib.request.Request(url)
+            resp = urllib.request.urlopen(req, timeout=timeout)
+            data = json.loads(resp.read().decode("utf-8"))
+            ok = bool(data.get("model_loaded"))
+        except Exception:
+            ok = False
+
+        self._last_fast_result = ok
+        if ok:
+            self._available = True
+        return ok
 
     def is_available(self) -> bool:
         """检查本地 LLM 服务是否可用，不可用则尝试自动启动

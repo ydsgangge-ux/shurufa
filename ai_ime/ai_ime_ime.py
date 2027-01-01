@@ -20,8 +20,12 @@ AI 输入法 v1.0 - AI 语义推断
 """
 
 import os
+import re
+import shutil
 import sys
+import time
 import datetime
+import threading
 
 from textService import TextService
 
@@ -33,6 +37,8 @@ import config
 from pinyin.dict_loader import DictLoader
 from pinyin.candidates import get_candidates as get_pinyin_candidates, get_segments, generate_interpretations
 from pinyin.parser import best_split
+from pinyin.syllables import VALID_SYLLABLES
+from english_wordlist import EnglishWordList
 from user_memory import UserMemory, BigramMemory
 from ai.predictor import get_predictor
 from ai.lexicon_expander import LexiconExpander
@@ -47,11 +53,78 @@ VK_MENU = 0x12       # Alt 键
 VK_ESCAPE = 0x1B
 VK_SPACE = 0x20
 VK_CAPITAL = 0x14    # Caps Lock
+VK_MULTIPLY = 0x6A   # Numpad *
+VK_ADD = 0x6B        # Numpad +
+VK_SUBTRACT = 0x6D   # Numpad -
 VK_DECIMAL = 0x6E    # Numpad . (小键盘句号)
+VK_DIVIDE = 0x6F     # Numpad / (小键盘除号)
+VK_OEM_2 = 0xBF      # /? 键
+VK_OEM_5 = 0xDC      # \| 键
+
+# 小键盘符号 → 半角原样输出（数学符号，不做中文标点转换，与主流输入法一致）
+NUMPAD_SYMBOL_MAP = {
+    VK_DIVIDE: "/",
+    VK_MULTIPLY: "*",
+    VK_ADD: "+",
+    VK_SUBTRACT: "-",
+    VK_DECIMAL: ".",
+}
 
 DEBUG_LOG = True
 LOG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "PIME", "Log")
 LOG_FILE = os.path.join(LOG_DIR, "ai_ime_debug.log")
+
+# 最近一次按键时间：后台加载全量词库前先等用户停顿，避免与连续输入抢 GIL
+_last_activity_ts = 0.0
+FULL_DICT_IDLE_SECONDS = 2.0
+
+# 用户词库热加载：最多每 1 秒检查一次目录变化
+USER_DICT_CHECK_INTERVAL = 1.0
+
+
+def _iter_user_dict_files():
+    """列出用户词库目录下的 *.txt 文件（%APPDATA%\\AI_IME\\dicts）"""
+    d = config.USER_DICT_DIR
+    try:
+        names = sorted(os.listdir(d))
+    except OSError:
+        return []
+    return [os.path.join(d, n) for n in names
+            if n.lower().endswith(".txt") and not n.startswith(".")]
+
+
+def _load_user_dict_entries():
+    """读取用户词库目录下所有词条
+
+    文件格式（UTF-8 TSV，每行一条）：
+        拼音<TAB>词<TAB>词频（词频可省略，默认 5000）
+    以 # 开头的行和空行忽略。多个文件按文件名排序后合并。
+    """
+    entries = []
+    for path in _iter_user_dict_files():
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split("\t")
+                    if len(parts) < 2:
+                        continue
+                    pinyin = parts[0].strip()
+                    word = parts[1].strip()
+                    if not pinyin or not word:
+                        continue
+                    freq = 5000
+                    if len(parts) >= 3:
+                        try:
+                            freq = int(parts[2].strip())
+                        except ValueError:
+                            freq = 5000
+                    entries.append((pinyin, word, freq))
+        except OSError:
+            continue
+    return entries
 
 
 def debug_log(msg):
@@ -66,6 +139,14 @@ def debug_log(msg):
         pass
 
 
+# AI 生成词的基本校验：1-4 个纯汉字
+_HANZI_WORD_RE = re.compile(r"^[\u4e00-\u9fff]{1,4}$")
+
+
+def _is_hanzi_word(word):
+    return bool(word) and bool(_HANZI_WORD_RE.match(word))
+
+
 class AIIMEService(TextService):
     """AI 输入法服务 v0.8 - 分段确认"""
 
@@ -73,6 +154,13 @@ class AIIMEService(TextService):
     _user_memory = None
     _bigram_memory = None
     _lexicon_expander = None
+    _english_words = None
+    _shared_ready = False
+    _shared_lock = threading.Lock()
+    # 用户词库状态（热加载用）
+    _user_dict_sig = ()
+    _user_dict_applied = set()
+    _last_user_dict_check = 0.0
 
     def __init__(self, client):
         super().__init__(client)
@@ -93,55 +181,236 @@ class AIIMEService(TextService):
         # Shift 键状态
         self._shift_pressed = False
         self._shift_key_down_time = None
+        self._shift_used_other_key = False  # 按住 Shift 期间是否按过其他键（有则不算单击，不切中英文）
         # 引号配对状态
         self._double_quote_open = False  # False=下次输出"（左），True=下次输出"（右）
         self._single_quote_open = False  # False=下次输出'（左），True=下次输出'（右）
         # AI 预测器（"抢空闲"模式：上屏后预测下一个词）
         self._ai_predictor = get_predictor()
-        self._ai_suggestions = []  # AI 预缓存的建议词（上屏后计算好的）
-        self._ai_appended = False  # AI 结果是否已追加到候选
+        self._ai_suggestions = []  # AI 推荐词（弱匹配时同步生成，放第9位）
+        self._prediction_words = set()  # 本次候选里的推荐/AI词（不写入中文词库）
         # V键符号面板（智能ABC风格：v1-v9）
         self._v_panel = None       # 当前 V 面板 key（如 "v1"）
         self._v_panel_syms = []    # 当前面板的符号列表
         self._v_panel_page = 0    # 面板翻页
-        # 词序续写（bigram + AI 兜底）
+        # 词序续写（bigram 推荐第7/8位，AI 推荐第9位）
         self._last_committed_word = None  # 上一个上屏的词（用于 bigram 链）
         self._bigram_hint = []            # bigram 续写候选 [(word, count), ...]
-        self._predict_ctx_id = 0          # 预测上下文 ID（用于丢弃过期 AI 结果）
-        # 加载词库和用户词频
-        if AIIMEService._dict_loader is None:
-            loader = DictLoader()
-            dict_path = config.get_dict_path()
-            loader.load(dict_path)
-            AIIMEService._dict_loader = loader
-            debug_log("Dict loaded: {} entries from {}".format(loader.size(), dict_path))
-        if AIIMEService._user_memory is None:
-            AIIMEService._user_memory = UserMemory(config.USER_MEMORY_PATH)
-            debug_log("UserMemory loaded: {} freq, {} phrases".format(
-                len(AIIMEService._user_memory._freq),
-                len(AIIMEService._user_memory._phrases)))
-            for entry in AIIMEService._user_memory.get_phrases():
-                AIIMEService._dict_loader.add_entry(
-                    entry["pinyin"], entry["word"], entry["freq"])
-        if AIIMEService._bigram_memory is None:
-            bigram_path = os.path.join(os.path.dirname(config.USER_MEMORY_PATH), "bigram.json")
-            AIIMEService._bigram_memory = BigramMemory(bigram_path)
-            debug_log("BigramMemory loaded: {} prev_words".format(
-                len(AIIMEService._bigram_memory._data)))
-        # 初始化词库扩充器
-        if AIIMEService._lexicon_expander is None:
-            AIIMEService._lexicon_expander = LexiconExpander(
-                config.USER_MEMORY_PATH, AIIMEService._dict_loader)
-            debug_log("LexiconExpander initialized")
+        # 英文单词候选（中文模式混输时插入的候选，用于区分提交逻辑）
+        self._english_candidates = set()
+        # 上屏后联想条（bigram/AI 预测的下一个词，Tab/数字接受）
+        self._suggestion_bar = []
+        self._bar_needs_reassert = False  # 上屏后客户端结束组合时，是否需要重新显示联想条
+        # 加载词库和用户词频（首次调用生效，服务端启动时已预热）
+        AIIMEService.ensure_shared_data()
         debug_log("AIIMEService.__init__ called")
+
+    # ===== 用户词库（%APPDATA%\AI_IME\dicts\*.txt）=====
+
+    @classmethod
+    def _migrate_legacy_user_data(cls):
+        """把旧版放在安装目录 data/ 下的用户记忆迁移到用户目录
+
+        安装到 Program Files 后普通用户没有写权限，旧位置会导致
+        user_memory.json / bigram.json 保存失败（异常被静默吞掉）。
+        """
+        try:
+            os.makedirs(config.USER_DATA_DIR, exist_ok=True)
+        except OSError:
+            return
+        for name in ("user_memory.json", "bigram.json"):
+            new_path = os.path.join(config.USER_DATA_DIR, name)
+            old_path = os.path.join(config.LEGACY_DATA_DIR, name)
+            if os.path.isfile(new_path) or not os.path.isfile(old_path):
+                continue
+            try:
+                shutil.copyfile(old_path, new_path)
+                debug_log("Migrated user data: {} -> {}".format(old_path, new_path))
+            except OSError as e:
+                debug_log("Migrate user data failed: {}".format(e))
+
+    @classmethod
+    def _user_dict_signature(cls):
+        """用户词库目录快照：文件名 + 大小 + 修改时间，用于检测变化"""
+        items = []
+        for path in _iter_user_dict_files():
+            try:
+                st = os.stat(path)
+                items.append((os.path.basename(path), st.st_size, st.st_mtime_ns))
+            except OSError:
+                continue
+        return tuple(items)
+
+    @classmethod
+    def _apply_user_dict(cls, loader):
+        """把用户词库全部词条写入 loader（初始化/全量词库加载时用）"""
+        applied = set()
+        added = 0
+        for pinyin, word, freq in _load_user_dict_entries():
+            key = (pinyin.replace(" ", ""), word, freq)
+            if key in applied:
+                continue
+            loader.add_entry(pinyin, word, freq)
+            applied.add(key)
+            added += 1
+        cls._user_dict_applied = applied
+        cls._user_dict_sig = cls._user_dict_signature()
+        return added
+
+    @classmethod
+    def _maybe_reload_user_dict(cls):
+        """检测用户词库变化并增量加载（热加载，删除的词需重启输入法才移除）"""
+        now = time.time()
+        if now - cls._last_user_dict_check < USER_DICT_CHECK_INTERVAL:
+            return
+        cls._last_user_dict_check = now
+        sig = cls._user_dict_signature()
+        if sig == cls._user_dict_sig:
+            return
+        added = 0
+        with cls._shared_lock:
+            loader = cls._dict_loader
+            if loader is None:
+                return
+            for pinyin, word, freq in _load_user_dict_entries():
+                key = (pinyin.replace(" ", ""), word, freq)
+                if key in cls._user_dict_applied:
+                    continue
+                loader.add_entry(pinyin, word, freq)
+                cls._user_dict_applied.add(key)
+                added += 1
+            cls._user_dict_sig = cls._user_dict_signature()
+        debug_log("User dict hot-reloaded: +{} entries from {}".format(
+            added, config.USER_DICT_DIR))
+
+    @classmethod
+    def ensure_shared_data(cls):
+        """加载词库 / 用户词频 / 英文词表等共享数据
+
+        为什么要单独抽出来：
+        32 位 Python 加载 36 万词条约需 2.4 秒，再加上模块导入约 0.5 秒，
+        如果放在首次按键时才做，用户会感觉"输入法启动了但半天打不出中文"
+        （PIME 服务端是单线程串行处理请求，加载期间所有按键都在排队）。
+
+        策略：先加载 6 万条高频核心词库（约 0.4 秒）保证立刻能打字，
+        全量词库随后在后台线程补齐并原子替换。
+        """
+        if cls._shared_ready:
+            return
+        full_in_background = False
+        with cls._shared_lock:
+            if cls._shared_ready:
+                return
+            cls._migrate_legacy_user_data()
+            loader = DictLoader()
+            core_path = config.CORE_DICT_PATH
+            if os.path.isfile(core_path):
+                loader.load(core_path)
+                full_in_background = True
+                debug_log("Core dict loaded: {} entries (full dict loading in background)".format(
+                    loader.size()))
+            else:
+                loader.load(config.get_dict_path())
+                debug_log("Dict loaded: {} entries from {}".format(
+                    loader.size(), config.get_dict_path()))
+            spoken_path = config.SPOKEN_DICT_PATH
+            if os.path.isfile(spoken_path):
+                spoken_count = loader.load_additional(spoken_path)
+                debug_log("Spoken dict merged: {} entries from {}".format(
+                    spoken_count, spoken_path))
+            domain_path = config.DOMAIN_DICT_PATH
+            if os.path.isfile(domain_path):
+                domain_count = loader.load_additional(domain_path)
+                debug_log("Domain dict merged: {} entries from {}".format(
+                    domain_count, domain_path))
+            user_dict_count = cls._apply_user_dict(loader)
+            if user_dict_count:
+                debug_log("User dict merged: {} entries from {}".format(
+                    user_dict_count, config.USER_DICT_DIR))
+            cls._dict_loader = loader
+
+            cls._user_memory = UserMemory(config.USER_MEMORY_PATH)
+            debug_log("UserMemory loaded: {} freq, {} phrases".format(
+                len(cls._user_memory._freq),
+                len(cls._user_memory._phrases)))
+            for entry in cls._user_memory.get_phrases():
+                cls._dict_loader.add_entry(
+                    entry["pinyin"], entry["word"], entry["freq"])
+
+            bigram_path = os.path.join(os.path.dirname(config.USER_MEMORY_PATH), "bigram.json")
+            cls._bigram_memory = BigramMemory(bigram_path)
+            debug_log("BigramMemory loaded: {} prev_words".format(
+                len(cls._bigram_memory._data)))
+
+            english_words = EnglishWordList()
+            english_words.load(config.ENGLISH_WORDLIST_PATH)
+            cls._english_words = english_words
+            debug_log("EnglishWordList loaded: {} words from {}".format(
+                english_words.size(), config.ENGLISH_WORDLIST_PATH))
+
+            cls._lexicon_expander = LexiconExpander(
+                config.USER_MEMORY_PATH, cls._dict_loader)
+            debug_log("LexiconExpander initialized")
+            cls._shared_ready = True
+
+        if full_in_background:
+            threading.Thread(target=cls._load_full_dict_async, daemon=True).start()
+
+    @classmethod
+    def _load_full_dict_async(cls):
+        """后台加载全量词库并原子替换，加载期间用核心词库正常工作
+
+        全量词库解析要占用 1.5~2 秒 GIL，如果刚切换输入法、用户刚开始打字时
+        就立刻执行，按键会被明显拖慢。这里先等用户停顿 FULL_DICT_IDLE_SECONDS
+        秒再加载，把这段耗时挪到打字间隙里。
+        """
+        t0 = time.time()
+        try:
+            global _last_activity_ts
+            _last_activity_ts = time.time()
+            while time.time() - _last_activity_ts < FULL_DICT_IDLE_SECONDS:
+                time.sleep(0.2)
+            loader = DictLoader()
+            loader.load(config.get_dict_path())
+            for extra in (config.SPOKEN_DICT_PATH, config.DOMAIN_DICT_PATH):
+                if os.path.isfile(extra):
+                    loader.load_additional(extra)
+            for entry in cls._user_memory.get_phrases():
+                loader.add_entry(entry["pinyin"], entry["word"], entry["freq"])
+            with cls._shared_lock:
+                cls._apply_user_dict(loader)
+                cls._dict_loader = loader
+                cls._lexicon_expander = LexiconExpander(
+                    config.USER_MEMORY_PATH, loader)
+            debug_log("Full dict ready: {} entries in {:.2f}s".format(
+                loader.size(), time.time() - t0))
+        except Exception as e:
+            debug_log("Full dict load failed: {}".format(e))
 
     def onActivate(self):
         debug_log("onActivate")
         self.isActivated = True
+        self._maybe_reload_user_dict()
+        # 焦点切到新的输入位置：清掉残留的引号配对/Shift 状态
+        self._double_quote_open = False
+        self._single_quote_open = False
+        self._shift_pressed = False
+        self._shift_key_down_time = None
+        self._shift_used_other_key = False
+        # 焦点切到新的输入位置时，清掉上一个位置残留的联想条
+        if self._suggestion_bar:
+            self._hide_suggestion_bar()
 
     def onDeactivate(self):
         debug_log("onDeactivate")
         self._last_committed_word = None  # 上下文不连续，断链
+        # 失焦时复位引号配对与 Shift 跟踪，避免在别的窗口/位置接着用错状态
+        self._double_quote_open = False
+        self._single_quote_open = False
+        self._shift_pressed = False
+        self._shift_key_down_time = None
+        self._shift_used_other_key = False
+        self._hide_suggestion_bar()       # 失焦（点其他窗口/输入框）时关闭联想条
         self._clear_composition()
 
     # ===== 按键过滤 =====
@@ -149,6 +418,10 @@ class AIIMEService(TextService):
     def filterKeyDown(self, keyEvent):
         code = keyEvent.keyCode
         char_code = keyEvent.charCode
+
+        # 按住 Shift 期间按了其他键 → 这次 Shift 不是"单击切换中英文"
+        if self._shift_pressed and code != VK_SHIFT:
+            self._shift_used_other_key = True
 
         # Ctrl/Alt 组合键一律透传
         if keyEvent.isKeyDown(VK_CONTROL) or keyEvent.isKeyDown(VK_MENU):
@@ -166,6 +439,18 @@ class AIIMEService(TextService):
         if not self._chinese_mode:
             return False
 
+        # 上屏后联想条：Tab/数字接受，ESC 关闭，其他键关闭后继续正常处理
+        if self._suggestion_bar and not self.composition:
+            if code in (VK_TAB, VK_ESCAPE):
+                return True
+            if 0x31 <= code <= 0x39:
+                if code - 0x31 < len(self._suggestion_bar):
+                    return True
+                # 超出联想条范围：关闭后让数字正常输入
+                self._hide_suggestion_bar()
+                return False
+            self._hide_suggestion_bar()
+
         # 正在组合时（包括分段确认模式），处理更多键
         if self.composition:
             if code in (VK_SPACE, VK_RETURN, VK_BACK, VK_ESCAPE):
@@ -173,7 +458,7 @@ class AIIMEService(TextService):
             # Shift+数字键 → 标点转换（不选词）
             if keyEvent.isKeyDown(VK_SHIFT) and 0x30 <= code <= 0x39:
                 return True
-            if 0x30 <= code <= 0x39:  # 0-9
+            if 0x30 <= code <= 0x39 or 0x60 <= code <= 0x69:  # 主键盘/小键盘 0-9 选词
                 return True
             if code in (config.VK_OEM_MINUS, config.VK_OEM_PLUS):
                 return True
@@ -201,27 +486,51 @@ class AIIMEService(TextService):
         if not self.composition and code in config.QUOTE_VK_MAP:
             return True
 
-        # Numpad . → 输出半角 .（不转全角）
-        if code == VK_DECIMAL:
+        # / 与 \ 键兜底（部分应用不传 charCode，按 keyCode 拦截输出顿号）
+        if not self.composition and code in (VK_OEM_2, VK_OEM_5):
+            return True
+
+        # 小键盘符号 → 输出半角 . / * + -（不转全角）
+        if code in NUMPAD_SYMBOL_MAP:
             return True
 
         return False
 
     def onKeyDown(self, keyEvent):
+        global _last_activity_ts
+        _last_activity_ts = time.time()
+        self._maybe_reload_user_dict()
         code = keyEvent.keyCode
         char_code = keyEvent.charCode
 
-        # 轮询 AI 结果（主线程，线程安全）
-        self._poll_ai_and_refresh()
-
         debug_log("onKeyDown keyCode=0x{:02X} charCode=0x{:02X} comp='{}' seg_mode={} seg_idx={}".format(
             code, char_code, self.composition, self._seg_mode, self._seg_idx))
+
+        # 小键盘数字 0-9 归一化为主键盘数字键码，复用相同的选词/翻页/忽略逻辑
+        if 0x60 <= code <= 0x69:
+            code = code - 0x60 + 0x30
+
+        # 联想条选择：Tab 取第一个，数字键取对应项
+        if self._suggestion_bar and not self.composition:
+            if code in (VK_TAB, VK_ESCAPE) or 0x31 <= code <= 0x39:
+                if code == VK_ESCAPE:
+                    self._hide_suggestion_bar()
+                    return True
+                idx = 0 if code == VK_TAB else code - 0x31
+                if idx < len(self._suggestion_bar):
+                    word = self._suggestion_bar[idx]
+                    self._hide_suggestion_bar()
+                    self._commit_word(word)
+                else:
+                    self._hide_suggestion_bar()
+                return True
 
         # Shift 键：跟踪按下
         if code == VK_SHIFT:
             if not self._shift_pressed:
                 self._shift_pressed = True
                 self._shift_key_down_time = datetime.datetime.now()
+                self._shift_used_other_key = False
             return True
 
         # Caps Lock：切换中/英文
@@ -387,7 +696,7 @@ class AIIMEService(TextService):
                             self._enter_seg_mode(segments)
             return True
 
-        # 空格：分段模式确认当前段，普通模式上屏第一候选
+        # 空格：分段模式确认当前段，普通模式上屏第一候选（与数字1一致）
         if code == VK_SPACE:
             if self.composition:
                 if self._seg_mode:
@@ -444,41 +753,15 @@ class AIIMEService(TextService):
                     self._seg_confirm_word(page_cands[idx])
                 return True
             else:
-                # 有 AI 预测时，1=AI预测，2-9=词库第1-8位，0=词库第9位
-                ai_word = self._get_ai_prediction()
-                if ai_word:
-                    if idx == 0:
-                        # 按1 → 选择 AI 预测词
-                        self._commit_word(ai_word)
-                        debug_log("1 key: AI predict commit '{}'".format(ai_word))
-                        return True
-                    else:
-                        # 按2-9 → 选择词库第1-8位
-                        page_items = self._current_page_items()
-                        word_idx = idx - 1  # 偏移1位（因为1被AI占了）
-                        if word_idx < len(page_items):
-                            self._commit_word(page_items[word_idx])
-                            return True
-                        return False
-                else:
-                    # 无 AI 预测，1-9 直接选词库第1-9位
-                    page_items = self._current_page_items()
-                    if idx < len(page_items):
-                        self._commit_word(page_items[idx])
-                        return True
-                    return False
+                # 1-9 直接选当前页第1-9位（推荐字在第7/8位、AI在第9位，均按位次选择）
+                page_items = self._current_page_items()
+                if idx < len(page_items):
+                    self._commit_word(page_items[idx])
+                    return True
+                return False
 
-        # 数字键 0：有AI预测时选词库第9位，无AI预测时忽略
+        # 数字键 0：本输入法每页 9 个候选，0 键无对应候选，忽略
         if code == 0x30:
-            if self.composition and not self._seg_mode:
-                ai_word = self._get_ai_prediction()
-                if ai_word:
-                    # 有AI预测时，0=词库第9位
-                    page_items = self._current_page_items()
-                    if len(page_items) >= 9:
-                        self._commit_word(page_items[8])
-                        debug_log("0 key: dict word[8]='{}'".format(page_items[8]))
-                # 无AI预测时0键无效（SEL_KEYS_NO_AI 不包含0）
             return True
 
         # 字母键 A-Z：追加到组合串
@@ -499,6 +782,15 @@ class AIIMEService(TextService):
             self._update_composition_display()
             return True
 
+        # 小键盘符号 → 半角原样输出（不转全角，方便输入数字和算式）
+        # 必须放在中文标点处理之前：小键盘符号的 charCode 与主键盘相同，
+        # 否则 / 会被 PUNCTUATION_MAP 转成"、"、* 会被转成"＊"。
+        if code in NUMPAD_SYMBOL_MAP:
+            if self.composition:
+                self._clear_composition()
+            self.setCommitString(NUMPAD_SYMBOL_MAP[code])
+            return True
+
         # 中文标点
         if not self.composition and char_code > 0:
             char = chr(char_code)
@@ -514,15 +806,24 @@ class AIIMEService(TextService):
             if char in config.QUOTE_PAIRS:
                 return self._handle_quote(char)
 
-        # 引号（keyCode 兜底）
+        # / 与 \ 键兜底：部分应用（Electron/微信）不传 charCode，按 keyCode 输出
+        if not self.composition and code in (VK_OEM_2, VK_OEM_5):
+            if keyEvent.isKeyDown(VK_SHIFT):
+                # Shift+/ → ？；Shift+\ → 半角 |（与 charCode 路径一致）
+                symbol = "\uff1f" if code == VK_OEM_2 else "|"
+            else:
+                symbol = "\u3001"
+            debug_log("punct keyCode {:#x} -> {}".format(code, symbol))
+            self.setCommitString(symbol)
+            return True
+
+        # 引号（keyCode 兜底，部分应用不传 charCode）
         if not self.composition and code in config.QUOTE_VK_MAP:
             quote_char = config.QUOTE_VK_MAP[code]
+            # VK_OEM_7 不加 Shift 是单引号，加 Shift 才是双引号
+            if quote_char == "\"" and not keyEvent.isKeyDown(VK_SHIFT):
+                quote_char = "'"
             return self._handle_quote(quote_char)
-
-        # Numpad . → 半角 .（不转全角，方便输入数字小数点）
-        if code == VK_DECIMAL:
-            self.setCommitString(".")
-            return True
 
         return False
 
@@ -536,7 +837,8 @@ class AIIMEService(TextService):
             self._shift_pressed = False
             if self._shift_key_down_time:
                 elapsed = (datetime.datetime.now() - self._shift_key_down_time).total_seconds()
-                if elapsed < 0.3:
+                # 只有"纯单击 Shift"才切换中英文；按住 Shift 期间按过其他键（如 Shift+? / Shift+A）不切换
+                if config.SHIFT_TAP_TOGGLE and elapsed < 0.3 and not self._shift_used_other_key:
                     self._chinese_mode = not self._chinese_mode
                     mode = "Chinese" if self._chinese_mode else "English"
                     debug_log("Shift toggle -> {} mode".format(mode))
@@ -544,11 +846,20 @@ class AIIMEService(TextService):
                     if not self._chinese_mode:
                         self._clear_composition()
                 self._shift_key_down_time = None
+                self._shift_used_other_key = False
             return True
         return False
 
     def onCompositionTerminated(self, forced):
-        debug_log("onCompositionTerminated forced={}".format(forced))
+        debug_log("onCompositionTerminated forced={} bar={}".format(
+            forced, len(self._suggestion_bar)))
+        # 主动上屏后客户端会结束组合，此时保留联想条；强制结束（切窗口等）则关闭
+        if self._suggestion_bar and self._bar_needs_reassert and not forced:
+            self._bar_needs_reassert = False
+            self.setCandidateList(self._suggestion_bar)
+            self.setSelKeys(config.SEL_KEYS_NO_AI)
+            self.setShowCandidates(True)
+            return
         self._clear_composition()
 
     # ===== 内部方法 =====
@@ -564,6 +875,7 @@ class AIIMEService(TextService):
         self._page = 0
         self._can_enter_seg_mode = False
         self._seg_candidates_added = False
+        self._english_candidates = set()
 
     def _show_v_panel(self):
         """显示 V 键符号面板的当前页"""
@@ -588,19 +900,25 @@ class AIIMEService(TextService):
         return self._all_candidates[start:start + config.PAGE_SIZE]
 
     def _update_composition_display(self):
-        """组合串变化时：先显示词库候选 + 预缓存的 AI 建议
+        """组合串变化时：显示词库候选 + 推荐字（第7/8位）+ AI 推荐（第9位）
 
-        【"抢空闲"设计】AI 不追打字节奏，而是：
-        1. 上屏后 → AI 利用词间停顿提前算好"下一个词"
-        2. 用户开始打字时 → 直接消费预缓存结果
-        3. 如果 AI 还没算完 → 每次按键轮询一次，算完就追加
+        AI 推荐采用"弱匹配同步"策略：
+        - 只有词库候选很少、或首位不是完整匹配时才调用
+        - 在本次按键请求内同步算完，所以打完这一击就能看到第9位
+        - 正常候选充足时不调用，不产生任何延迟
         """
         self.setCompositionString(self.composition)
         self.setCompositionCursor(len(self.composition))
 
+        # 开始新输入时关闭上屏联想条
+        self._suggestion_bar = []
+        self._bar_needs_reassert = False
+
         # 重置分词模式状态
         self._seg_mode = False
-        self._ai_appended = False
+        self._english_candidates = set()
+        self._prediction_words = set()
+        self._ai_suggestions = []  # 新一次输入重建候选，清空上一次的 AI 推荐标记
 
         # V键符号面板检测（v1-v9）
         if self.composition in config.V_PANELS:
@@ -655,103 +973,176 @@ class AIIMEService(TextService):
                     self._all_candidates.append(sym)
                     seen.add(sym)
 
+        pinyin_valid = all(s in VALID_SYLLABLES for s in syllables)
+
+        # 推荐字：bigram 续写词固定放第 7、8 位
+        # 必须早于英文/原始输入插入，否则后两者的固定位次会被挤乱
+        recs = self._place_bigram_recs()
+        if recs:
+            debug_log("bigram recs placed at 7/8: '{}'".format("','".join(recs)))
+
+        # 英文单词候选（中文模式下混输英文，如 hello / python）
+        # 拼音无法完整切分时（多半是在打英文），英文候选放到最前面；
+        # 能完整切分为拼音时（在打中文），英文候选放到第一页末尾，不抢前8位。
+        english_words = []
+        if (config.ENABLE_ENGLISH_SUGGEST
+                and len(self.composition) >= config.MIN_ENGLISH_PREFIX
+                and self.composition.isascii()
+                and self.composition.isalpha()
+                and self.composition.islower()):
+            english_words = [
+                w for w in AIIMEService._english_words.lookup_prefix(
+                    self.composition, config.MAX_ENGLISH_CANDIDATES)
+                if w not in seen
+            ]
+            if english_words:
+                # 短纯辅音串（如 nh、dr）更像中文简拼，不抢到最前面
+                prepend = (not pinyin_valid
+                           and (len(self.composition) >= 3
+                                or any(v in self.composition for v in "aeiou")))
+                if prepend:
+                    self._all_candidates = english_words + self._all_candidates
+                else:
+                    insert_at = min(len(self._all_candidates), config.PAGE_SIZE - 1)
+                    self._all_candidates[insert_at:insert_at] = english_words
+                self._english_candidates = set(english_words)
+                seen.update(english_words)
+                debug_log("English candidates (pinyin_valid={}): '{}'".format(
+                    pinyin_valid, "','".join(english_words)))
+
+        # 原始输入保底：既切不出拼音、也没有英文匹配时，把原字母放进第一页末位
+        if (not pinyin_valid
+                and not english_words
+                and self.composition.isascii()
+                and self.composition.isalpha()
+                and self.composition.islower()
+                and self.composition not in seen):
+            insert_at = min(len(self._all_candidates), config.PAGE_SIZE - 1)
+            self._all_candidates.insert(insert_at, self.composition)
+            seen.add(self.composition)
+            debug_log("Raw input fallback: '{}'".format(self.composition))
+
         # 如果有2+音节，记住可以进分词模式（翻到底时触发）
         self._can_enter_seg_mode = len(self._all_candidates) > 0 and len(self.composition) >= 2
 
-        # 【关键】消费预缓存的 AI 建议（上屏后提前算好的）
-        if self._ai_suggestions and not self._ai_appended:
-            added = []
-            for w in self._ai_suggestions:
-                if w not in seen and w != self.composition:
-                    self._all_candidates.append(w)
-                    seen.add(w)
-                    added.append(w)
-            if added:
-                self._ai_appended = True
-                debug_log("AI pre-cached used: '{}'".format("','".join(added)))
+        # AI 提前预测（第9位）：第3个字母就后台发起，后续按键读结果
+        # 只生成2-4字的词/短句，不生成单字；不阻塞按键
+        self._maybe_early_ai(pinyin_valid, syllables)
 
-        # 轮询：如果 AI 还在算，检查一下是否完成了
-        self._poll_ai_and_refresh()
-
-        debug_log("_update_composition_display comp='{}' cands={} seg_ready={} ai_cached={}".format(
-            self.composition, len(self._all_candidates), self._can_enter_seg_mode,
-            len(self._ai_suggestions)))
+        debug_log("_update_composition_display comp='{}' cands={} seg_ready={}".format(
+            self.composition, len(self._all_candidates), self._can_enter_seg_mode))
 
         # 显示候选
         self._render_candidates()
 
-    def _request_ai_predict(self):
-        """发起异步 AI 请求
+    def _maybe_early_ai(self, pinyin_valid, syllables):
+        """提前预测：第3个字母时后台发起，后续按键读结果放第9位
 
-        决策逻辑（优先级从高到低）：
-        1. 词库候选 ≤ 1 个 → 整句预测 + 兜底生成
-        2. 拼音 ≥ 6 字母（长句）→ 整句预测（最有价值场景）
-        3. 有上下文 → 上下文续写
+        为什么这样做：
+        - PIME 是请求/响应架构，结果只能搭在某次按键的响应上
+        - 同步等云端返回（0.4-0.6s）会让那一击按键卡住
+        - 所以在打到第3个字母时，把"已上屏文字 + 前3个字母"发出去，
+          用户继续打剩下字母的过程中结果就绪，最后一击只是读缓存，0 延迟
+
+        只生成 2-4 个汉字的词/短句，不生成单字。
+        以下情况不预测：
+        - 输入不足 3 个字母（2 个字符时词库直接就能匹配）
+        - 还没有已上屏文字（开头没有语境，纯猜）
+        - 前文以句末标点结尾（新句子开始，上下文不相关）
         """
-        if len(self.composition) < 4:
+        if not pinyin_valid or not syllables:
+            return
+        if len(self.composition) < 3:
+            return
+        # 第9位已被英文候选/原始输入占用时不参与
+        if self._slot_special_occupied(config.PAGE_SIZE - 1):
             return
 
-        has_cloud = self._ai_predictor.cloud.is_available()
-
-        if len(self._all_candidates) <= 1:
-            # 词库无结果或极少
-            if has_cloud:
-                debug_log("AI sentence+fallback: comp='{}' cands={}".format(
-                    self.composition, len(self._all_candidates)))
-                self._ai_predictor.request_sentence_predict(
-                    self.composition, n=3)
-            else:
-                debug_log("AI fallback (local): comp='{}' cands={}".format(
-                    self.composition, len(self._all_candidates)))
-                self._ai_predictor.request_fallback_predict(
-                    self.composition, n=3)
-
-        elif has_cloud and len(self.composition) >= 6:
-            # 长句输入 → 云端整句预测（最有价值场景）
-            debug_log("AI sentence predict: comp='{}' cands={}".format(
-                self.composition, len(self._all_candidates)))
-            self._ai_predictor.request_sentence_predict(
-                self.composition, n=3)
-
-        else:
-            # 有上下文 → 续写
-            context = self._ai_predictor.get_context()
-            if context:
-                debug_log("AI context predict: comp='{}' ctx='{}'".format(
-                    self.composition, context[-20:]))
-                self._ai_predictor.request_context_predict(
-                    self.composition, n=3)
-
-    def _poll_ai_and_refresh(self):
-        """轮询 AI 结果
-
-        两种消费方式：
-        1. 如果正在打字（有 composition）→ 追加到候选末尾并刷新
-        2. 如果没在打字（上屏后空闲期）→ 缓存到 _ai_suggestions，下次打字时用
-        """
-        ai_words = self._ai_predictor.poll_ai_results()
-        if not ai_words:
+        ctx = self._ai_predictor.get_context()
+        ctx_stripped = ctx.rstrip()
+        # 开头没有已上屏文字 -> 不预测
+        if not ctx_stripped:
+            return
+        # 句号/问号/感叹号等之后 -> 是新句子，不预测
+        if ctx_stripped[-1] in "。！？；…!?;":
             return
 
-        if self.composition:
-            # 正在打字 → 直接追加到候选
-            if self._ai_appended:
-                return
-            seen = set(self._all_candidates)
-            added = []
-            for w in ai_words:
-                if w not in seen and w != self.composition:
-                    self._all_candidates.append(w)
-                    seen.add(w)
-                    added.append(w)
-            if added:
-                self._ai_appended = True
-                debug_log("AI appended: '{}'".format("','".join(added)))
-                self._render_candidates()
-        else:
-            # 空闲期 → 缓存结果，下次打字时用
-            self._ai_suggestions = ai_words
-            debug_log("AI pre-cached: '{}'".format("','".join(ai_words)))
+        frag = self.composition[:3]
+        ctx_key = ctx[-2:]
+
+        # 只在恰好打到第3个字母时发起一次（后台线程，不阻塞按键）
+        if len(self.composition) == 3:
+            self._ai_predictor.request_early_word(frag, ctx_key)
+
+        word = self._ai_predictor.take_early_word(frag, ctx_key)
+        if not word:
+            return
+        if self._place_generated_ai(word, syllables):
+            debug_log("AI early placed at 9: '{}' (py='{}')".format(
+                word, self.composition))
+
+    def _place_bigram_recs(self):
+        """把 bigram 续写推荐词放到第7、8位（索引6、7），最多2个"""
+        added = []
+        pending = [w for w, c in self._bigram_hint
+                   if w and w not in self._all_candidates and w != self.composition]
+        for slot in (config.PAGE_SIZE - 3, config.PAGE_SIZE - 2):  # 6, 7
+            if not pending:
+                break
+            w = pending.pop(0)
+            idx = min(slot, len(self._all_candidates))
+            self._all_candidates.insert(idx, w)
+            self._prediction_words.add(w)
+            added.append(w)
+        return added
+
+    def _place_generated_ai(self, word, syllables):
+        """把 AI 预测词放到第9位（索引8）
+
+        预测词可以比已打音节长（打 shu 预测"输入法"），但必须：
+        - 2-4 个纯汉字（不显示单字）
+        - 开头部分与已打音节逐字对应（每个字都在该音节的词库候选里）
+        - 未在第一页出现、第9位未被英文/原始输入占用
+        """
+        if not _is_hanzi_word(word) or len(word) < 2:
+            return False
+        if len(word) < len(syllables):
+            return False
+        if not self._pinyin_consistent(word[:len(syllables)], syllables):
+            debug_log("AI predict rejected (pinyin mismatch): '{}' vs {}".format(
+                word, " ".join(syllables)))
+            return False
+        # 候选本身为空时不显示 AI（否则它会成为第1位，空格会直接上屏它）
+        if not self._all_candidates:
+            return False
+        if word in self._all_candidates[:config.PAGE_SIZE]:
+            return False
+        if self._slot_special_occupied(config.PAGE_SIZE - 1):
+            return False
+        if word in self._all_candidates:
+            self._all_candidates.remove(word)
+        idx = min(config.PAGE_SIZE - 1, len(self._all_candidates))
+        self._all_candidates.insert(idx, word)
+        self._prediction_words.add(word)
+        self._ai_suggestions = [word]
+        return True
+
+    def _pinyin_consistent(self, word, syllables):
+        """校验生成词是否与拼音对应：字数等于音节数，且每个字都在该音节的候选里"""
+        if not word or not syllables or len(word) != len(syllables):
+            return False
+        for ch, syl in zip(word, syllables):
+            hits = AIIMEService._dict_loader.lookup(syl)
+            if not any(ch in w for w, f in hits):
+                return False
+        return True
+
+    def _slot_special_occupied(self, slot):
+        """判断某位是否被英文候选/原始输入占用（这些候选有固定位次约束）"""
+        if slot >= len(self._all_candidates):
+            return False
+        w = self._all_candidates[slot]
+        return w in self._english_candidates or w == self.composition
 
     def _enter_seg_mode(self, segments):
         """进入分段确认模式"""
@@ -987,24 +1378,19 @@ class AIIMEService(TextService):
             if AIIMEService._bigram_memory:
                 self._bigram_hint = AIIMEService._bigram_memory.lookup(full_text, top_n=5)
 
-            # 更新 AI 上下文 + 上屏后触发预测
+            # 更新 AI 上下文 + 清空本次推荐（下一个词的 AI 推荐在输入拼音时再发起）
             old_ctx = self._ai_predictor.get_context()
             new_ctx = old_ctx + full_text
             self._ai_predictor.set_context(new_ctx)
             self._ai_suggestions = []
             self._ai_predictor.cancel_request()
-
-            if self._bigram_hint:
-                self._ai_suggestions = [w for w, c in self._bigram_hint]
-            elif len(new_ctx) >= 2:
-                debug_log("AI predict-next (fallback): after seg commit '{}', ctx='{}'".format(
-                    full_text, new_ctx[-20:]))
-                self._ai_predictor.request_context_predict("", n=3)
+            self._prediction_words = set()
 
             self.setShowCandidates(False)
             self.composition = ""
             self.setCompositionString("")
             self._reset_seg_state()
+            self._show_suggestion_bar()
 
             # 词库自动扩充：累积上屏文字
             if AIIMEService._lexicon_expander and len(full_text) >= 2:
@@ -1073,58 +1459,41 @@ class AIIMEService(TextService):
         self._render_seg_candidates()
 
     def _render_candidates(self):
-        """渲染候选列表，AI预测词插到第1位
+        """渲染候选列表
 
-        候选窗布局（有AI预测时）：
-        1.✦AI预测  2.词库词  3.词库词 ... 9.词库词  0.词库词
-
-        无AI预测时：
-        1.词库词  2.词库词 ... 9.词库词
+        第一页布局：
+        1-6. 词库候选
+        7-8. bigram 续写推荐（第7、8位）
+        9.   AI 推荐（弱匹配时同步生成，✦ 标记）
+        空格/数字1-9 与候选位次一一对应。
         """
         page_items = self._current_page_items()
         if not page_items:
             self.setShowCandidates(False)
             return
 
-        # AI 预测词插到第1位
-        ai_word = self._get_ai_prediction()
+        # AI 推荐词加 ✦ 标记（仅用于显示，提交时仍用未标记的 page_items）
+        display_items = list(page_items)
+        ai_word = self._ai_suggestions[0] if self._ai_suggestions else None
         if ai_word:
-            # 前缀 ✦ 标识 AI 预测，与词库候选区分
-            ai_display = "\u2726{}".format(ai_word)
-            # 候选列表：AI预测在最前面 + 词库候选
-            display_items = [ai_display] + list(page_items)
-            self.setCandidateList(display_items)
-            self.setSelKeys(config.SEL_KEYS)
-            debug_log("candidates: AI[1]='{}' + {} items".format(ai_word, len(page_items)))
-        else:
-            self.setCandidateList(page_items)
-            self.setSelKeys(config.SEL_KEYS_NO_AI)
+            try:
+                i = display_items.index(ai_word)
+                display_items[i] = "\u2726{}".format(ai_word)
+            except ValueError:
+                pass
 
+        self.setCandidateList(display_items)
+        self.setSelKeys(config.SEL_KEYS_NO_AI)
         self.setShowCandidates(True)
-
-    def _get_ai_prediction(self):
-        """获取预测的下一个词（0位显示用）
-
-        优先级：
-        1. 已缓存的结果（bigram 或 AI）
-        2. 轮询 AI 是否有新结果（带上下文校验）
-        """
-        # 1. 已缓存
-        if self._ai_suggestions:
-            return self._ai_suggestions[0]
-
-        # 2. 轮询 AI 结果（仅在没有 composition 时接受，避免过期结果）
-        if self.composition:
-            return None
-        ai_words = self._ai_predictor.poll_ai_results()
-        if ai_words:
-            self._ai_suggestions = ai_words
-            return ai_words[0]
-
-        return None
+        debug_log("candidates: {}".format("','".join(display_items[:config.PAGE_SIZE])))
 
     def _commit_word(self, word):
         """普通模式提交词"""
+        # 英文候选：直接上屏，不写入中文词库/造词
+        if word in self._english_candidates:
+            self._commit_english(word)
+            return
+
         debug_log("_commit_word word='{}'".format(word))
         AIIMEService._user_memory.record(word)
 
@@ -1133,7 +1502,9 @@ class AIIMEService(TextService):
             AIIMEService._bigram_memory.record(self._last_committed_word, word)
             debug_log("bigram record: '{}' -> '{}'".format(self._last_committed_word, word))
 
-        if len(word) >= 2 and self.composition:
+        # 推荐/AI 词不属于当前拼音的真实候选，不写入中文词库（避免污染）
+        if (len(word) >= 2 and self.composition and word != self.composition
+                and word not in self._prediction_words):
             pinyin_syllables = best_split(self.composition)
             pinyin_key = " ".join(pinyin_syllables)
             existing = AIIMEService._dict_loader.lookup(pinyin_key)
@@ -1162,29 +1533,64 @@ class AIIMEService(TextService):
         new_ctx = old_ctx + word
         self._ai_predictor.set_context(new_ctx)
 
-        # 上屏后触发预测：bigram 有结果就用 bigram，否则 AI 兜底
-        self._ai_suggestions = []  # 清空旧建议
-        self._ai_predictor.cancel_request()  # 取消旧请求
-        self._predict_ctx_id += 1  # 递增上下文 ID，过期 AI 结果自动失效
-
-        if not self._bigram_hint and len(new_ctx) >= 2:
-            # bigram 没命中，走 AI 兜底
-            debug_log("AI predict-next (fallback): after commit '{}', ctx='{}'".format(
-                word, new_ctx[-20:]))
-            self._ai_predictor.request_context_predict("", n=3)
-        elif self._bigram_hint:
-            # bigram 命中，把结果当作 ai_suggestions 直接用（零延迟）
-            self._ai_suggestions = [w for w, c in self._bigram_hint]
-            debug_log("bigram serves as prediction: {}".format(self._ai_suggestions))
+        # 上屏后清空本次 AI 推荐与请求（下一个词的 AI 推荐在输入拼音时再发起）
+        self._ai_suggestions = []
+        self._ai_predictor.cancel_request()
+        self._prediction_words = set()
 
         self.setShowCandidates(False)
         self.composition = ""
         self.setCompositionString("")
         self._reset_seg_state()
 
+        # 上屏后展示下一个词联想条（有 bigram/AI 建议时）
+        self._show_suggestion_bar()
+
         # 词库自动扩充：累积上屏文字
         if AIIMEService._lexicon_expander and len(word) >= 2:
             AIIMEService._lexicon_expander.accumulate(word)
+
+    def _commit_english(self, word):
+        """英文单词上屏：不造词、不写入中文词库，断开中文续写链"""
+        debug_log("_commit_english word='{}'".format(word))
+        self.setCommitString(word)
+        self._last_committed_word = None
+        self._bigram_hint = []
+        self._ai_suggestions = []
+        self._ai_predictor.cancel_request()
+        self._prediction_words = set()
+        self.setShowCandidates(False)
+        self._suggestion_bar = []
+        self._bar_needs_reassert = False
+        self.composition = ""
+        self.setCompositionString("")
+        self._reset_seg_state()
+
+    def _show_suggestion_bar(self):
+        """不再单独弹出上屏联想窗口
+
+        续写推荐词改为放到下一次输入候选的第7/8位（bigram）和第9位（AI），
+        避免出现一个不选就不会消失的独立推荐窗口。
+        """
+        self._suggestion_bar = []
+        self._bar_needs_reassert = False
+        if self._bigram_hint:
+            debug_log("bigram recs cached for next input: '{}'".format(
+                "','".join(w for w, c in self._bigram_hint if w)))
+
+    def _render_suggestion_bar(self):
+        """不再刷新独立联想窗口（预测词在下次输入时展示）"""
+        return
+
+    def _hide_suggestion_bar(self):
+        """关闭联想条"""
+        if not self._suggestion_bar:
+            return
+        self._suggestion_bar = []
+        self._bar_needs_reassert = False
+        # 同时清空候选列表，确保部分客户端能真正收起候选窗
+        self.setCandidateList([])
+        self.setShowCandidates(False)
 
     def _handle_quote(self, char):
         """处理引号配对逻辑
@@ -1219,7 +1625,43 @@ class AIIMEService(TextService):
         self.composition = ""
         self.setCompositionString("")
         self.setShowCandidates(False)
+        self._suggestion_bar = []
+        self._bar_needs_reassert = False
         self._v_panel = None
         self._v_panel_syms = []
         self._v_panel_page = 0
+        self._prediction_words = set()
+        self._ai_suggestions = []
         self._reset_seg_state()
+
+
+def _start_local_llm_later(delay=20):
+    """登录后台延迟拉起本地模型服务
+
+    放在开机后延迟执行，避免与系统开机争抢 CPU/磁盘；
+    延迟后预热，等用户真正开始打字时服务已经就绪。
+    """
+    time.sleep(delay)
+    try:
+        from ai.local_llm_client import get_local_llm
+        ok = get_local_llm().is_available()
+        debug_log("LocalLLM warmup available={}".format(ok))
+    except Exception as e:
+        debug_log("LocalLLM warmup failed: {}".format(e))
+
+
+def warmup():
+    """由 PIME 服务端启动时在后台线程调用
+
+    提前加载 36 万条词库等内容，避免"输入法启动了但半天打不出中文"。
+    """
+    t0 = time.time()
+    try:
+        AIIMEService.ensure_shared_data()
+        debug_log("warmup done in {:.2f}s".format(time.time() - t0))
+    except Exception as e:
+        debug_log("warmup failed: {}".format(e))
+    try:
+        threading.Thread(target=_start_local_llm_later, daemon=True).start()
+    except Exception:
+        pass

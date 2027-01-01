@@ -15,6 +15,9 @@
     lookup_phrase_initial(initials) - 词组简拼（nh → 你好/女孩/...）
 """
 import os
+import sys
+import marshal
+import hashlib
 
 
 class DictLoader:
@@ -31,10 +34,10 @@ class DictLoader:
     """
 
     def __init__(self):
-        self._index = {}  # pinyin_key -> list of (word, freq)
+        self._index = {}  # pinyin_key(去空格) -> list of (word, freq)
         self._initial_index = {}  # 单字母 -> list of (单字, freq)
         self._phrase_initial_index = {}  # 首字母序列 -> list of (词组, freq)
-        self._word_pinyin_index = {}  # word -> set of pinyin_key（仅空格分隔键，用于混合简拼反查）
+        self._word_pinyin_index = {}  # word -> 空格分隔拼音(str) 或 list（用于混合简拼反查）
         self._entry_count = 0
         self._loaded = False
 
@@ -52,6 +55,12 @@ class DictLoader:
 
         if not os.path.isfile(path):
             self._loaded = False
+            return
+
+        # 优先读二进制缓存：32 位 Python 解析 36 万行文本约需 2.4 秒，
+        # 改用 marshal 缓存后约 0.4 秒，显著缩短首次打字的等待
+        if self._load_cache(path):
+            self._loaded = True
             return
 
         with open(path, "r", encoding="utf-8") as f:
@@ -73,12 +82,9 @@ class DictLoader:
                     except ValueError:
                         freq = 0
 
-                # 标准化：去空格得到连写形式
+                # 标准化：去空格后作为唯一索引键（查询时也统一去空格）
                 pinyin_no_space = pinyin.replace(" ", "")
-                # 两种键都指向同一候选
-                self._index.setdefault(pinyin, []).append((word, freq))
-                if pinyin_no_space != pinyin:
-                    self._index.setdefault(pinyin_no_space, []).append((word, freq))
+                self._index.setdefault(pinyin_no_space, []).append((word, freq))
 
                 # 构建简拼索引
                 if len(word) == 1:
@@ -87,14 +93,22 @@ class DictLoader:
                     if initial:
                         self._initial_index.setdefault(initial, []).append((word, freq))
                 else:
-                    # 词组：仅对空格分隔拼音列构建首字母序列
+                    # 词组：仅对空格分隔拼音列构建首字母序列（连写无法可靠切分）
                     if " " in pinyin:
                         syllables = pinyin.split()
                         initials = "".join(s[0] for s in syllables if s)
                         if initials:
                             self._phrase_initial_index.setdefault(initials, []).append((word, freq))
-                        # 同时构建反向索引：word -> set of pinyin_key（用于混合简拼反查）
-                        self._word_pinyin_index.setdefault(word, set()).add(pinyin)
+                        # 反向索引：word -> 空格分隔拼音（多数词只有一个读音，存 str 省内存）
+                        prev = self._word_pinyin_index.get(word)
+                        if prev is None:
+                            self._word_pinyin_index[word] = pinyin
+                        elif prev != pinyin:
+                            if isinstance(prev, list):
+                                if pinyin not in prev:
+                                    prev.append(pinyin)
+                            else:
+                                self._word_pinyin_index[word] = [prev, pinyin]
 
                 self._entry_count += 1
 
@@ -107,6 +121,94 @@ class DictLoader:
             self._phrase_initial_index[key].sort(key=lambda x: -x[1])
 
         self._loaded = True
+        self._save_cache(path)
+
+    def _cache_path(self, src):
+        """生成缓存文件路径
+
+        文件名包含：源文件绝对路径哈希 + 大小 + 修改时间 + Python 版本，
+        任意一项变化都会自动失效，避免读到过期缓存。
+        """
+        try:
+            base = os.path.join(
+                os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+                "PIME", "cache")
+            st = os.stat(src)
+            key = hashlib.md5(os.path.abspath(src).lower().encode("utf-8")).hexdigest()[:12]
+            ver = "{}{}".format(sys.version_info[0], sys.version_info[1])
+            return os.path.join(base, "dict_v2_{}_py{}_{}_{}.marshal".format(
+                key, ver, st.st_size, int(st.st_mtime)))
+        except Exception:
+            return None
+
+    def _load_cache(self, src):
+        """读取二进制缓存，失败返回 False（回退到文本解析）"""
+        path = self._cache_path(src)
+        if not path or not os.path.isfile(path):
+            return False
+        try:
+            with open(path, "rb") as f:
+                data = marshal.load(f)
+            (self._index, self._initial_index, self._phrase_initial_index,
+             self._word_pinyin_index, self._entry_count) = data
+            return True
+        except Exception:
+            return False
+
+    def _save_cache(self, src):
+        """写入二进制缓存（失败不影响功能，例如无写权限）"""
+        path = self._cache_path(src)
+        if not path:
+            return
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as f:
+                marshal.dump((self._index, self._initial_index,
+                              self._phrase_initial_index,
+                              self._word_pinyin_index,
+                              self._entry_count), f)
+            os.replace(tmp, path)
+        except Exception:
+            pass
+
+    def load_additional(self, path):
+        """追加加载一个词库文件（不清空已有索引）
+
+        用于在基础词库之上叠加口语词库等补充词表。
+        复用 add_entry() 的索引更新逻辑，保证与 load() 行为一致。
+
+        Args:
+            path: 词库文件路径（UTF-8, Tab 分隔）
+
+        Returns:
+            成功追加的词条数
+        """
+        if not os.path.isfile(path):
+            return 0
+
+        added = 0
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.rstrip("\n").rstrip("\r")
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.split("\t")
+                if len(parts) < 2:
+                    continue
+                pinyin = parts[0].strip()
+                word = parts[1].strip()
+                if not pinyin or not word:
+                    continue
+                freq = 0
+                if len(parts) >= 3:
+                    try:
+                        freq = int(parts[2].strip())
+                    except ValueError:
+                        freq = 0
+                self.add_entry(pinyin, word, freq)
+                added += 1
+        return added
 
     def lookup(self, pinyin_str):
         """查找候选词
@@ -119,13 +221,8 @@ class DictLoader:
         """
         if not pinyin_str:
             return []
-        key = pinyin_str.strip()
+        key = pinyin_str.strip().replace(" ", "")
         raw = self._index.get(key)
-        if raw is None:
-            # 尝试连写形式
-            no_space = key.replace(" ", "")
-            if no_space != key:
-                raw = self._index.get(no_space)
         if not raw:
             return []
         # 去重：相同 word 只保留词频最高的（防止词库重复词条）
@@ -212,7 +309,10 @@ class DictLoader:
         # 对每个候选 word，反查其拼音键并验证
         results = []
         for word, freq in candidates:
-            pinyin_keys = self._word_pinyin_index.get(word, set())
+            py_value = self._word_pinyin_index.get(word)
+            if not py_value:
+                continue
+            pinyin_keys = py_value if isinstance(py_value, list) else (py_value,)
             for key in pinyin_keys:
                 syllables = key.split()
                 if len(syllables) != len(parts):
@@ -249,10 +349,8 @@ class DictLoader:
         """
         pinyin_no_space = pinyin.replace(" ", "")
 
-        # 主索引（空格分隔 + 连写）
-        self._index.setdefault(pinyin, []).append((word, freq))
-        if pinyin_no_space != pinyin:
-            self._index.setdefault(pinyin_no_space, []).append((word, freq))
+        # 主索引（单键：去空格）
+        self._index.setdefault(pinyin_no_space, []).append((word, freq))
 
         # 简拼索引
         if len(word) == 1:
@@ -265,14 +363,20 @@ class DictLoader:
                 initials = "".join(s[0] for s in syllables if s)
                 if initials:
                     self._phrase_initial_index.setdefault(initials, []).append((word, freq))
-                self._word_pinyin_index.setdefault(word, set()).add(pinyin)
+                prev = self._word_pinyin_index.get(word)
+                if prev is None:
+                    self._word_pinyin_index[word] = pinyin
+                elif prev != pinyin:
+                    if isinstance(prev, list):
+                        if pinyin not in prev:
+                            prev.append(pinyin)
+                    else:
+                        self._word_pinyin_index[word] = [prev, pinyin]
 
         self._entry_count += 1
 
         # 重新排序受影响的键
-        for key in [pinyin, pinyin_no_space]:
-            if key in self._index:
-                self._index[key].sort(key=lambda x: -x[1])
+        self._index[pinyin_no_space].sort(key=lambda x: -x[1])
         if len(word) == 1:
             initial = pinyin_no_space[0] if pinyin_no_space else ""
             if initial and initial in self._initial_index:

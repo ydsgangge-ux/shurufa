@@ -106,15 +106,15 @@ class UserMemory:
         return self._freq.get(word, 0)
 
     def apply_bonus(self, candidates):
-        """对候选列表应用用户词频加成并重新排序"""
+        """对候选列表应用用户词频加成
+
+        只按用户记忆加成做稳定排序，未记忆的词保持原有优先级。
+        不能按词频全局重排：不同来源（词库直接匹配 / 整句解释 / 简拼词组）
+        的词频不可比，重排会把「应用程序」这类低频词组压到单字组合后面。
+        """
         if not candidates:
             return candidates
-        result = []
-        for word, freq in candidates:
-            bonus = self._freq.get(word, 0)
-            result.append((word, freq + bonus))
-        result.sort(key=lambda x: -x[1])
-        return result
+        return sorted(candidates, key=lambda x: -self._freq.get(x[0], 0))
 
 
 class BigramMemory:

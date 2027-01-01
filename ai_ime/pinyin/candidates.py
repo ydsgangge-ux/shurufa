@@ -12,8 +12,124 @@ get_candidates(): 兼容旧接口
 segment_pinyin(): 贪心分词（分词模式用）
 get_segments(): 生成分词结构
 """
+import math
+
 from .parser import best_split, split_pinyin, mixed_split
 from .syllables import VALID_SYLLABLES
+from . import fuzzy
+
+# Viterbi 整句解码参数
+VITERBI_WORD_PENALTY = 16.0   # 每个词的起始惩罚，越大越倾向长词
+VITERBI_MAX_SPAN = 4          # 一个词最多覆盖的音节数
+VITERBI_MAX_ALTS = 8          # 每个音节跨度最多参与打分的候选词数
+
+# 词频校准（只在整句解码内生效，避免影响普通候选排序）
+# (音节, 单字) -> 频次：修正词库里被高频虚词/错误读音压住的正确字
+CHAR_FREQ_BOOST = {
+    ("xiang", "想"): 90000,
+    ("chi", "吃"): 200000,
+    ("ma", "吗"): 200000,
+    ("ba", "吧"): 150000,
+    ("ne", "呢"): 120000,
+    ("ya", "呀"): 80000,
+    ("ji", "几"): 200000,
+}
+# (拼音键, 词) -> 频次：修正被低频词压住的常用词
+WORD_FREQ_BOOST = {
+    ("xing qi", "星期"): 40000,
+}
+# 句末语气词：句末为单音节时优先输出语气词
+END_PARTICLES = {"ba": "吧", "ma": "吗", "ne": "呢", "a": "啊", "ya": "呀", "ou": "哦"}
+END_PARTICLE_FREQ = 300000
+
+
+def _span_candidates(span, dict_loader, is_last, max_alts):
+    """取一个音节跨度的候选词，并应用词频校准与句末语气词规则"""
+    key = " ".join(span)
+    base = dict_loader.lookup(key)
+    if not base:
+        return []
+    result = []
+    for word, freq in base:
+        boost = WORD_FREQ_BOOST.get((key, word))
+        if boost is not None:
+            freq = boost
+        if len(span) == 1:
+            cb = CHAR_FREQ_BOOST.get((span[0], word))
+            if cb is not None:
+                freq = cb
+        result.append((word, freq))
+    if len(span) == 1 and is_last:
+        particle = END_PARTICLES.get(span[0])
+        if particle:
+            result = [(w, f) for w, f in result if w != particle]
+            result.append((particle, END_PARTICLE_FREQ))
+    result.sort(key=lambda x: -x[1])
+    return result[:max_alts]
+
+
+def viterbi_segment(syllables, dict_loader,
+                    max_span=VITERBI_MAX_SPAN,
+                    penalty=VITERBI_WORD_PENALTY,
+                    max_alts=VITERBI_MAX_ALTS):
+    """Viterbi/DP 整句解码：在词网格上求最优切分
+
+    与贪心最长匹配不同，这里用词频概率对整句做全局最优：
+        score = Σ (log(freq + 1) - penalty)
+    这样"我想去北京上学"会胜过贪心得到的"我乡曲北京上学"。
+    对词库噪声做了两类校准（见 CHAR_FREQ_BOOST / WORD_FREQ_BOOST），
+    并对句末单音节优先语气词（吧/吗/呢…）。
+
+    Args:
+        syllables: 音节列表（必须都是合法音节）
+        dict_loader: DictLoader 实例
+        max_span: 单个词最多覆盖的音节数
+        penalty: 每个词的起始惩罚
+        max_alts: 每个跨度参与打分的候选数
+
+    Returns:
+        [(word, freq), ...] 最优切分；无法切分时返回 None
+    """
+    n = len(syllables)
+    if n == 0:
+        return None
+    NEG = float("-inf")
+    dp = [NEG] * (n + 1)
+    back = [None] * (n + 1)
+    dp[0] = 0.0
+    for i in range(n):
+        if dp[i] == NEG:
+            continue
+        for length in range(1, min(max_span, n - i) + 1):
+            span = syllables[i:i + length]
+            if not all(s in VALID_SYLLABLES for s in span):
+                continue
+            cands = _span_candidates(span, dict_loader, i + length == n, max_alts)
+            if not cands:
+                continue
+            for word, freq in cands:
+                score = dp[i] + math.log(freq + 1) - penalty
+                if score > dp[i + length]:
+                    dp[i + length] = score
+                    back[i + length] = (i, word, freq)
+    if dp[n] == NEG or back[n] is None:
+        return None
+    segs = []
+    pos = n
+    while pos > 0:
+        prev, word, freq = back[pos]
+        segs.append((word, freq))
+        pos = prev
+    segs.reverse()
+    return segs
+
+
+def viterbi_text(syllables, dict_loader, **kwargs):
+    """Viterbi 解码并返回拼接文本（失败返回 None）"""
+    segs = viterbi_segment(syllables, dict_loader, **kwargs)
+    if not segs:
+        return None
+    return "".join(word for word, _ in segs)
 
 
 def segment_pinyin(syllables, dict_loader):
@@ -148,8 +264,14 @@ def generate_interpretations(input_str, dict_loader, max_n=30):
         for word, freq in init_r[:3]:
             _add(word, freq)
 
-    # 3. 贪心分词拼出的整句（默认解释）
+    # 2.5 Viterbi 整句解码：长输入用全局最优切分，作为首位整句候选
     all_syls = _get_syllables(input_str)
+    if all_syls and len(all_syls) >= 3:
+        vsegs = viterbi_segment(all_syls, dict_loader)
+        if vsegs:
+            _add("".join(word for word, _ in vsegs), 1000)
+
+    # 3. 贪心分词拼出的整句（默认解释）
     if all_syls:
         segs = segment_pinyin(all_syls, dict_loader)
         default_text = "".join(word for _, _, word, _ in segs)
@@ -212,6 +334,15 @@ def get_candidates(input_str, dict_loader, max_n=200, with_freq=False):
                     if results:
                         break
 
+            # 模糊音补充（zh/z、n/l、an/ang 等）：
+            # 保留前6个精确候选，模糊候选插在后面，保证第一页能看到但不抢精确词
+            fuzzy_results = fuzzy.lookup(best, dict_loader)
+            if fuzzy_results:
+                exact_words = set(word for word, _ in results)
+                fuzzy_only = [(w, f) for w, f in fuzzy_results if w not in exact_words][:3]
+                if fuzzy_only:
+                    results = results[:6] + fuzzy_only + results[6:]
+
     if not results and input_str.isalpha() and input_str.islower():
         if len(input_str) == 1:
             results = dict_loader.lookup_initial(input_str)
@@ -226,15 +357,20 @@ def get_candidates(input_str, dict_loader, max_n=200, with_freq=False):
             else:
                 results = dict_loader.lookup_phrase_initial(input_str)
 
-    # 贪心分词结果
+    # 整句拼写结果（Viterbi 全局最优，失败回退贪心分词）
     if input_str.isalpha() and input_str.islower() and len(input_str) > 2:
         syllables = best_split(input_str)
         if len(syllables) >= 2 and all(syl in VALID_SYLLABLES for syl in syllables):
-            segments = segment_pinyin(syllables, dict_loader)
-            if segments:
+            joined = viterbi_text(syllables, dict_loader)
+            if not joined:
+                segments = segment_pinyin(syllables, dict_loader)
                 joined = "".join(word for _, _, word, _ in segments)
-                if joined != input_str:
-                    if not any(word == joined for word, freq in results):
+            if joined and joined != input_str:
+                if not any(word == joined for word, freq in results):
+                    if len(syllables) >= 3:
+                        # 多音节长句：整句候选放在最前，避免被零散匹配压住
+                        results.insert(0, (joined, 1))
+                    else:
                         results.append((joined, 1))
 
     if not results:

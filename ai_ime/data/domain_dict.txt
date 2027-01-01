@@ -1,0 +1,703 @@
+# AI 输入法 - 领域词库（金融 / AI / 大模型 / 编程 / 计算机 / 成语 / 歇后语 / 网络语 / 诗词 / 动漫）
+# 格式：拼音<TAB>汉字<TAB>词频
+# 拼音由 pypinyin 生成，多音字已人工校正；追加加载到基础词库之上
+
+# ===== 金融领域 =====
+yin hang                    	银行	800
+zheng quan                  	证券	800
+ji jin                      	基金	800
+gu piao                     	股票	800
+zhai quan                   	债券	800
+qi huo                      	期货	800
+qi quan                     	期权	800
+gang gan                    	杠杆	800
+zuo duo                     	做多	800
+zuo kong                    	做空	800
+ping cang                   	平仓	800
+bu cang                     	补仓	800
+chi cang                    	持仓	800
+cang wei                    	仓位	800
+zhi sun                     	止损	800
+zhi ying                    	止盈	800
+niu shi                     	牛市	800
+xiong shi                   	熊市	800
+rong duan                   	熔断	800
+zhang ting                  	涨停	800
+die ting                    	跌停	800
+fen hong                    	分红	800
+gu xi                       	股息	800
+cai bao                     	财报	800
+nian bao                    	年报	800
+ji bao                      	季报	800
+gu zhi                      	估值	800
+shi zhi                     	市值	800
+shi ying lv                 	市盈率	800
+shi jing lv                 	市净率	800
+jing zi chan                	净资产	800
+zi chan fu zhai             	资产负债	800
+xian jin liu liang          	现金流量	800
+mao li lv                   	毛利率	800
+jing li lv                  	净利率	800
+ying shou                   	营收	800
+jing li run                 	净利润	800
+tong bi                     	同比	800
+huan bi                     	环比	800
+tong zhang                  	通胀	800
+tong suo                    	通缩	800
+jiang xi                    	降息	800
+jia xi                      	加息	800
+hui lv                      	汇率	800
+li lv                       	利率	800
+huo bi ji jin               	货币基金	800
+zhi shu ji jin              	指数基金	800
+si mu                       	私募	800
+gong mu                     	公募	800
+xin tuo                     	信托	800
+bao xian                    	保险	800
+li cai                      	理财	800
+jing zhi                    	净值	800
+shu hui                     	赎回	800
+ding tou                    	定投	800
+fu li                       	复利	800
+nian hua                    	年化	800
+shou yi lv                  	收益率	800
+feng xian chang kou         	风险敞口	800
+dui chong                   	对冲	800
+tao li                      	套利	800
+xi pan                      	洗盘	800
+po fa                       	破发	800
+da xin                      	打新	800
+zhu ce zhi                  	注册制	800
+ke chuang ban               	科创板	800
+chuang ye ban               	创业板	800
+ke zhuan zhai               	可转债	800
+bei xiang zi jin            	北向资金	800
+rong zi rong quan           	融资融券	800
+liang hua jiao yi           	量化交易	800
+zi chan pei zhi             	资产配置	800
+fen san tou zi              	分散投资	800
+cang wei guan li            	仓位管理	800
+ji ben mian                 	基本面	800
+ji shu mian                 	技术面	800
+gu zhi xiu fu               	估值修复	800
+dai wei si shuang ji        	戴维斯双击	800
+liu dong xing               	流动性	800
+xin yong ping ji            	信用评级	800
+
+# ===== AI / 人工智能 =====
+ren gong zhi neng           	人工智能	800
+ji qi xue xi                	机器学习	800
+shen du xue xi              	深度学习	800
+qiang hua xue xi            	强化学习	800
+jian du xue xi              	监督学习	800
+wu jian du xue xi           	无监督学习	800
+qian yi xue xi              	迁移学习	800
+shen jing wang luo          	神经网络	800
+juan ji shen jing wang luo  	卷积神经网络	800
+xun huan shen jing wang luo 	循环神经网络	800
+zhu yi li ji zhi            	注意力机制	800
+zi zhu yi li                	自注意力	800
+da yu yan mo xing           	大语言模型	800
+duo mo tai                  	多模态	800
+ti shi gong cheng           	提示工程	800
+ti shi ci                   	提示词	800
+shang xia wen chuang kou    	上下文窗口	800
+xiang liang shu ju ku       	向量数据库	800
+jian suo zeng qiang         	检索增强	800
+wei diao                    	微调	800
+quan liang wei diao         	全量微调	800
+can shu gao xiao wei diao   	参数高效微调	800
+di zhi shi pei              	低秩适配	800
+liang hua                   	量化	800
+zheng liu                   	蒸馏	800
+jian zhi                    	剪枝	800
+tui li                      	推理	800
+xun lian                    	训练	800
+yu xun lian                 	预训练	800
+dui qi                      	对齐	800
+huan jue                    	幻觉	800
+yong xian neng li           	涌现能力	800
+si wei lian                 	思维链	800
+zhi neng ti                 	智能体	800
+gong ju diao yong           	工具调用	800
+han shu diao yong           	函数调用	800
+duo zhi neng ti             	多智能体	800
+jian suo                    	检索	800
+chong pai xu                	重排序	800
+qian ru                     	嵌入	800
+fen ci qi                   	分词器	800
+yu liao                     	语料	800
+biao zhu                    	标注	800
+guo ni he                   	过拟合	800
+qian ni he                  	欠拟合	800
+zheng ze hua                	正则化	800
+sun shi han shu             	损失函数	800
+ti du xia jiang             	梯度下降	800
+fan xiang chuan bo          	反向传播	800
+te zheng gong cheng         	特征工程	800
+shu ju ji                   	数据集	800
+ping ce ji                  	评测集	800
+ji zhun ce shi              	基准测试	800
+duan ce mo xing             	端侧模型	800
+bian yuan ji suan           	边缘计算	800
+tui li jia su               	推理加速	800
+tou ji cai yang             	投机采样	800
+jian zhi huan cun           	键值缓存	800
+shang xia wen chang du      	上下文长度	800
+wen du can shu              	温度参数	800
+shu sou suo                 	束搜索	800
+yu yi sou suo               	语义搜索	800
+zhi shi tu pu               	知识图谱	800
+shu ju qing xi              	数据清洗	800
+mo xing ya suo              	模型压缩	800
+quan zhong                  	权重	800
+pian zhi                    	偏置	800
+ji huo han shu              	激活函数	800
+
+# ===== 大模型 =====
+da mo xing                  	大模型	800
+kai yuan mo xing            	开源模型	800
+bi yuan mo xing             	闭源模型	800
+ji chu mo xing              	基础模型	800
+ji zuo mo xing              	基座模型	800
+dui hua mo xing             	对话模型	800
+tui li mo xing              	推理模型	800
+shi jue mo xing             	视觉模型	800
+yu yin mo xing              	语音模型	800
+mo xing quan zhong          	模型权重	800
+mo xing jie gou             	模型结构	800
+mo xing rong he             	模型融合	800
+mo xing ping ce             	模型评测	800
+mo xing huan jue            	模型幻觉	800
+shang xia wen xue xi        	上下文学习	800
+shao yang ben xue xi        	少样本学习	800
+ling yang ben xue xi        	零样本学习	800
+zhi ling wei diao           	指令微调	800
+ren lei fan kui qiang hua xue xi	人类反馈强化学习	800
+zhi jie pian hao you hua    	直接偏好优化	800
+jiang li mo xing            	奖励模型	800
+qiang hua xue xi ce lve     	强化学习策略	800
+fen bu shi xun lian         	分布式训练	800
+shu ju bing xing            	数据并行	800
+mo xing bing xing           	模型并行	800
+liu shui xian bing xing     	流水线并行	800
+hun he jing du              	混合精度	800
+xian cun zhan yong          	显存占用	800
+tui li kuang jia            	推理框架	800
+tui li yin qing             	推理引擎	800
+zhang liang                 	张量	800
+ling pai                    	令牌	800
+ci biao                     	词表	800
+wei zhi bian ma             	位置编码	800
+ceng gui yi hua             	层归一化	800
+can cha lian jie            	残差连接	800
+duo tou zhu yi li           	多头注意力	800
+qian kui wang luo           	前馈网络	800
+jie ma ce lve               	解码策略	800
+tan xin jie ma              	贪心解码	800
+sui ji cai yang             	随机采样	800
+wen du tiao jie             	温度调节	800
+zhang wen ben               	长文本	800
+shang xia wen ya suo        	上下文压缩	800
+zhao hui lv                 	召回率	800
+jing que lv                 	精确率	800
+ping jun dao shu pai ming   	平均倒数排名	800
+sheng cheng zhi liang       	生成质量	800
+dui qi xun lian             	对齐训练	800
+an quan dui qi              	安全对齐	800
+hong dui ce shi             	红队测试	800
+
+# ===== 编程 =====
+bian liang                  	变量	800
+chang liang                 	常量	800
+han shu                     	函数	800
+fang fa                     	方法	800
+lei                         	类	800
+dui xiang                   	对象	800
+shu zu                      	数组	800
+lian biao                   	链表	800
+zhan                        	栈	800
+dui lie                     	队列	800
+zhi zhen                    	指针	800
+yin yong                    	引用	800
+ha xi biao                  	哈希表	800
+er cha shu                  	二叉树	800
+di gui                      	递归	800
+die dai                     	迭代	800
+xian cheng                  	线程	800
+jin cheng                   	进程	800
+xie cheng                   	协程	800
+si suo                      	死锁	800
+nei cun xie lou             	内存泄漏	800
+la ji hui shou              	垃圾回收	800
+bian yi                     	编译	800
+jie shi qi                  	解释器	800
+lei xing xi tong            	类型系统	800
+fan xing                    	泛型	800
+bi bao                      	闭包	800
+hui diao                    	回调	800
+yi bu                       	异步	800
+bing fa                     	并发	800
+bing xing                   	并行	800
+xu lie hua                  	序列化	800
+fan xu lie hua              	反序列化	800
+fan she                     	反射	800
+zhu jie                     	注解	800
+yi lai zhu ru               	依赖注入	800
+dan yuan ce shi             	单元测试	800
+ji cheng ce shi             	集成测试	800
+mao yan ce shi              	冒烟测试	800
+duan dian                   	断点	800
+tiao shi                    	调试	800
+chong gou                   	重构	800
+ti jiao                     	提交	800
+fen zhi                     	分支	800
+he bing                     	合并	800
+chong tu                    	冲突	800
+hui gun                     	回滚	800
+hui du                      	灰度	800
+shang xian                  	上线	800
+bu shu                      	部署	800
+rong qi                     	容器	800
+jing xiang                  	镜像	800
+ji qun                      	集群	800
+fu zai jun heng             	负载均衡	800
+wang guan                   	网关	800
+wei fu wu                   	微服务	800
+zhong jian jian             	中间件	800
+xiao xi dui lie             	消息队列	800
+huan cun                    	缓存	800
+suo yin                     	索引	800
+shi wu                      	事务	800
+zhu jian                    	主键	800
+wai jian                    	外键	800
+shi tu                      	视图	800
+chu fa qi                   	触发器	800
+cun chu guo cheng           	存储过程	800
+fen ku fen biao             	分库分表	800
+mi deng                     	幂等	800
+xian liu                    	限流	800
+jiang ji                    	降级	800
+lian lu                     	链路	800
+mai dian                    	埋点	800
+ya ce                       	压测	800
+tiao you                    	调优	800
+pai cha                     	排查	800
+ri zhi                      	日志	800
+gao jing                    	告警	800
+jian kong                   	监控	800
+hui du fa bu                	灰度发布	800
+lan lv bu shu               	蓝绿部署	800
+ban ben kong zhi            	版本控制	800
+dai ma shen cha             	代码审查	800
+chi xu ji cheng             	持续集成	800
+chi xu jiao fu              	持续交付	800
+jie kou wen dang            	接口文档	800
+can shu jiao yan            	参数校验	800
+yi chang chu li             	异常处理	800
+she ji mo shi               	设计模式	800
+dan li mo shi               	单例模式	800
+gong chang mo shi           	工厂模式	800
+guan cha zhe mo shi         	观察者模式	800
+ce lve mo shi               	策略模式	800
+shi pei qi mo shi           	适配器模式	800
+dai li mo shi               	代理模式	800
+zhuang shi qi mo shi        	装饰器模式	800
+
+# ===== 计算机 =====
+cao zuo xi tong             	操作系统	800
+nei he                      	内核	800
+qu dong cheng xu            	驱动程序	800
+ji cun qi                   	寄存器	800
+zhi ling ji                 	指令集	800
+hui bian                    	汇编	800
+er jin zhi                  	二进制	800
+shi liu jin zhi             	十六进制	800
+zi jie                      	字节	800
+bi te                       	比特	800
+dai kuan                    	带宽	800
+yan chi                     	延迟	800
+tun tu liang                	吞吐量	800
+xian ka                     	显卡	800
+xian cun                    	显存	800
+zhu ban                     	主板	800
+gu tai ying pan             	固态硬盘	800
+ji xie ying pan             	机械硬盘	800
+san re                      	散热	800
+chao pin                    	超频	800
+xin pian                    	芯片	800
+zhi cheng                   	制程	800
+guang ke ji                 	光刻机	800
+lu you qi                   	路由器	800
+jiao huan ji                	交换机	800
+ju yu wang                  	局域网	800
+guang yu wang               	广域网	800
+xie yi                      	协议	800
+duan kou                    	端口	800
+fang huo qiang              	防火墙	800
+xu ni hua                   	虚拟化	800
+yun yuan sheng              	云原生	800
+fen bu shi                  	分布式	800
+rong zai                    	容灾	800
+bei fen                     	备份	800
+kuai zhao                   	快照	800
+bao cuo                     	报错	800
+lan ping                    	蓝屏	800
+chong zhuang                	重装	800
+qu dong                     	驱动	800
+nei cun tiao                	内存条	800
+chu li qi                   	处理器	800
+zhu pin                     	主频	800
+huan cun ming zhong         	缓存命中	800
+wen jian xi tong            	文件系统	800
+yin dao cheng xu            	引导程序	800
+fen qu                      	分区	800
+ge shi hua                  	格式化	800
+jing xiang wen jian         	镜像文件	800
+xu ni ji                    	虚拟机	800
+yuan cheng zhuo mian        	远程桌面	800
+duan kou ying she           	端口映射	800
+yu ming jie xi              	域名解析	800
+nei rong fen fa             	内容分发	800
+bian yuan jie dian          	边缘节点	800
+suan li                     	算力	800
+fu wu qi                    	服务器	800
+ji fang                     	机房	800
+ji jia                      	机架	800
+wang ka                     	网卡	800
+gu tai                      	固态	800
+ci pan zhen lie             	磁盘阵列	800
+rong yu                     	冗余	800
+leng bei                    	冷备	800
+re bei                      	热备	800
+shuang ji re bei            	双机热备	800
+fu zai                      	负载	800
+dai kuan zhan yong          	带宽占用	800
+wang luo yan chi            	网络延迟	800
+diu bao                     	丢包	800
+dou dong                    	抖动	800
+duan xian zhong lian        	断线重连	800
+
+# ===== 常用成语 =====
+yi jian shuang diao         	一箭双雕	700
+hua long dian jing          	画龙点睛	700
+shui dao qu cheng           	水到渠成	700
+shi ban gong bei            	事半功倍	700
+xun xu jian jin             	循序渐进	700
+rong hui guan tong          	融会贯通	700
+ju yi fan san               	举一反三	700
+yin cai shi jiao            	因材施教	700
+chi zhi yi heng             	持之以恒	700
+jiao ta shi di              	脚踏实地	700
+shi shi qiu shi             	实事求是	700
+jing yi qiu jing            	精益求精	700
+wei yu chou mou             	未雨绸缪	700
+fang huan wei ran           	防患未然	700
+chu lei pang tong           	触类旁通	700
+bie chu xin cai             	别出心裁	700
+du shu yi zhi               	独树一帜	700
+hou lai ju shang            	后来居上	700
+tuo ying er chu             	脱颖而出	700
+xiang fu xiang cheng        	相辅相成	700
+xiang de yi zhang           	相得益彰	700
+huan huan xiang kou         	环环相扣	700
+jing ran you xu             	井然有序	700
+you di fang shi             	有的放矢	700
+dui zheng xia yao           	对症下药	700
+liang ti cai yi             	量体裁衣	700
+yin di zhi yi               	因地制宜	700
+yang chang bi duan          	扬长避短	700
+qu chang bu duan            	取长补短	700
+bo cai zhong chang          	博采众长	700
+ji si guang yi              	集思广益	700
+qun ce qun li               	群策群力	700
+qi xin xie li               	齐心协力	700
+zhong zhi cheng cheng       	众志成城	700
+tong xin tong de            	同心同德	700
+he zhong gong ji            	和衷共济	700
+shou wang xiang zhu         	守望相助	700
+gan dan xiang zhao          	肝胆相照	700
+tui xin zhi fu              	推心置腹	700
+kai cheng bu gong           	开诚布公	700
+yan zhi you wu              	言之有物	700
+yan jian yi gai             	言简意赅	700
+yi yu zhong di              	一语中的	700
+yi zhen jian xie            	一针见血	700
+qia ru qi fen               	恰如其分	700
+qia dao hao chu             	恰到好处	700
+bu mou er he                	不谋而合	700
+bu yue er tong              	不约而同	700
+xin zhao bu xuan            	心照不宣	700
+shui ru jiao rong           	水乳交融	700
+xi xi xiang guan            	息息相关	700
+mi bu ke fen                	密不可分	700
+yi mai xiang cheng          	一脉相承	700
+yuan yuan liu chang         	源远流长	700
+bo da jing shen             	博大精深	700
+bao luo wan xiang           	包罗万象	700
+ceng chu bu qiong           	层出不穷	700
+ri xin yue yi               	日新月异	700
+yu shi ju jin               	与时俱进	700
+zheng zheng ri shang        	蒸蒸日上	700
+xin xin xiang rong          	欣欣向荣	700
+fan rong chang sheng        	繁荣昌盛	700
+an ju le ye                 	安居乐业	700
+guo tai min an              	国泰民安	700
+tian xia tai ping           	天下太平	700
+chang zhi jiu an            	长治久安	700
+cheng qian qi hou           	承前启后	700
+ji wang kai lai             	继往开来	700
+ge gu ding xin              	革故鼎新	700
+tui chen chu xin            	推陈出新	700
+biao xin li yi              	标新立异	700
+jiang xin du yun            	匠心独运	700
+miao shou hui chun          	妙手回春	700
+xu xu ru sheng              	栩栩如生	700
+yue ran zhi shang           	跃然纸上	700
+shen lin qi jing            	身临其境	700
+li li zai mu                	历历在目	700
+ke gu ming xin              	刻骨铭心	700
+huang ran da wu             	恍然大悟	700
+mao se dun kai              	茅塞顿开	700
+huo ran kai lang            	豁然开朗	700
+shen si shu lv              	深思熟虑	700
+yun chou wei wo             	运筹帷幄	700
+jue sheng qian li           	决胜千里	700
+xiong you cheng zhu         	胸有成竹	700
+ying ren er jie             	迎刃而解	700
+you ren you yu              	游刃有余	700
+de xin ying shou            	得心应手	700
+jia qing jiu shu            	驾轻就熟	700
+
+# ===== 常用歇后语 =====
+ya ba chi huang lian        	哑巴吃黄连	550
+da po sha guo wen dao di    	打破砂锅问到底	550
+zhu lan da shui yi chang kong	竹篮打水一场空	550
+mao ku lao shu jia ci bei   	猫哭老鼠假慈悲	550
+huang shu lang gei ji bai nian	黄鼠狼给鸡拜年	550
+qi lv kan chang ben         	骑驴看唱本	550
+shi wu ge diao tong da shui 	十五个吊桶打水	550
+zhu ba jie zhao jing zi     	猪八戒照镜子	550
+zhi ma kai hua jie jie gao  	芝麻开花节节高	550
+lao shu guo jie ren ren han da	老鼠过街人人喊打	550
+ni pu sa guo jiang zi shen nan bao	泥菩萨过江自身难保	550
+tie gong ji yi mao bu ba    	铁公鸡一毛不拔	550
+gua yang tou mai gou rou    	挂羊头卖狗肉	550
+guan gong mian qian shua da dao	关公面前耍大刀	550
+jiang tai gong diao yu yuan zhe shang gou	姜太公钓鱼愿者上钩	550
+san ge chou pi jiang ding ge zhu ge liang	三个臭皮匠顶个诸葛亮	550
+bu guan san qi er shi yi    	不管三七二十一	550
+gou yao lv dong bin bu shi hao ren xin	狗咬吕洞宾不识好人心	550
+re guo shang de ma yi       	热锅上的蚂蚁	550
+gan mian zhang chui huo yi qiao bu tong	擀面杖吹火一窍不通	550
+kong fu zi ban jia          	孔夫子搬家	550
+wai sheng da deng long      	外甥打灯笼	550
+xiao cong ban dou fu        	小葱拌豆腐	550
+zhu tong dao dou zi         	竹筒倒豆子	550
+men feng li kan ren         	门缝里看人	550
+da shui chong le long wang miao	大水冲了龙王庙	550
+tou ji bu cheng shi ba mi   	偷鸡不成蚀把米	550
+ban qi shi tou za zi ji de jiao	搬起石头砸自己的脚	550
+bu dao huang he xin bu si   	不到黄河心不死	550
+ba xian guo hai ge xian shen tong	八仙过海各显神通	550
+
+# ===== 网络流行语 =====
+nei juan                    	内卷	900
+tang ping                   	躺平	900
+bai lan                     	摆烂	900
+po fang                     	破防	900
+dian zi zha cai             	电子榨菜	900
+qing xu jia zhi             	情绪价值	900
+duo ba an                   	多巴胺	900
+song chi gan                	松弛感	900
+fen wei gan                 	氛围感	900
+chen jin shi                	沉浸式	900
+yao yao ling xian           	遥遥领先	900
+xian yan bao                	显眼包	900
+da zi                       	搭子	900
+she jiao huo bi             	社交货币	900
+duan ya shi                 	断崖式	900
+fu pan                      	复盘	900
+chu quan                    	出圈	900
+bao kuan                    	爆款	900
+zhong cao                   	种草	900
+ba cao                      	拔草	900
+tang ying                   	躺赢	900
+shang tou                   	上头	900
+xia tou                     	下头	900
+na nie                      	拿捏	900
+tian hua ban                	天花板	900
+feng shen                   	封神	900
+gao neng                    	高能	900
+zheng huo                   	整活	900
+she si                      	社死	900
+ni xi                       	逆袭	900
+gan huo                     	干货	900
+ying he                     	硬核	900
+po quan                     	破圈	900
+ding liu                    	顶流	900
+liu liang mi ma             	流量密码	900
+qing xu wen ding            	情绪稳定	900
+da yuan zhong               	大冤种	900
+ren jian qing xing          	人间清醒	900
+fan xiang cao zuo           	反向操作	900
+jing zhi qiong              	精致穷	900
+ge ju da kai                	格局打开	900
+zhen xiang                  	真香	900
+da gong ren                 	打工人	900
+mo yu                       	摸鱼	900
+nei hao                     	内耗	900
+duan she li                 	断舍离	900
+fo xi                       	佛系	900
+she kong                    	社恐	900
+she niu                     	社牛	900
+zui ti                      	嘴替	900
+jue jue zi                  	绝绝子	900
+po tian de fu gui           	泼天的富贵	900
+po tian fu gui              	泼天富贵	900
+tai ku la                   	泰裤辣	900
+song chi                    	松弛	900
+wan geng                    	玩梗	900
+zao geng                    	造梗	900
+xi gao                      	洗稿	900
+ge jiu cai                  	割韭菜	900
+hao yang mao                	薅羊毛	900
+xiao que xing               	小确幸	900
+yi shi gan                  	仪式感	900
+peng ke yang sheng          	朋克养生	900
+fan xiang lv you            	反向旅游	900
+te zhong bing lv you        	特种兵旅游	900
+qing xu mai dan             	情绪买单	900
+pei ban jing ji             	陪伴经济	900
+shu zi you min              	数字游民	900
+fu ye                       	副业	900
+tang ying ren sheng         	躺赢人生	900
+
+# ===== 经典诗词 =====
+chuang qian ming yue guang  	床前明月光	600
+yi shi di shang shuang      	疑是地上霜	600
+ju tou wang ming yue        	举头望明月	600
+di tou si gu xiang          	低头思故乡	600
+chun mian bu jue xiao       	春眠不觉晓	600
+chu chu wen ti niao         	处处闻啼鸟	600
+ye lai feng yu sheng        	夜来风雨声	600
+hua luo zhi duo shao        	花落知多少	600
+bai ri yi shan jin          	白日依山尽	600
+huang he ru hai liu         	黄河入海流	600
+yu qiong qian li mu         	欲穷千里目	600
+geng shang yi ceng lou      	更上一层楼	600
+liang ge huang li ming cui liu	两个黄鹂鸣翠柳	600
+yi hang bai lu shang qing tian	一行白鹭上青天	600
+qian shan niao fei jue      	千山鸟飞绝	600
+wan jing ren zong mie       	万径人踪灭	600
+gu zhou suo li weng         	孤舟蓑笠翁	600
+du diao han jiang xue       	独钓寒江雪	600
+hai shang sheng ming yue    	海上生明月	600
+tian ya gong ci shi         	天涯共此时	600
+chang feng po lang hui you shi	长风破浪会有时	600
+zhi gua yun fan ji cang hai 	直挂云帆济沧海	600
+tian sheng wo cai bi you yong	天生我材必有用	600
+qian jin san jin huan fu lai	千金散尽还复来	600
+shan chong shui fu yi wu lu 	山重水复疑无路	600
+liu an hua ming you yi cun  	柳暗花明又一村	600
+hui dang ling jue ding      	会当凌绝顶	600
+yi lan zhong shan xiao      	一览众山小	600
+luo hong bu shi wu qing wu  	落红不是无情物	600
+hua zuo chun ni geng hu hua 	化作春泥更护花	600
+dan yuan ren chang jiu      	但愿人长久	600
+qian li gong chan juan      	千里共婵娟	600
+ming yue ji shi you         	明月几时有	600
+ba jiu wen qing tian        	把酒问青天	600
+da jiang dong qu            	大江东去	600
+qian gu feng liu ren wu     	千古风流人物	600
+ren sheng zi gu shei wu si  	人生自古谁无死	600
+liu qu dan xin zhao han qing	留取丹心照汗青	600
+fen gu sui shen hun bu pa   	粉骨碎身浑不怕	600
+yao liu qing bai zai ren jian	要留清白在人间	600
+bu yao ren kua hao yan se   	不要人夸好颜色	600
+zhi liu qing qi man qian kun	只留清气满乾坤	600
+qian mo wan ji hai jian jin 	千磨万击还坚劲	600
+ren er dong xi nan bei feng 	任尔东西南北风	600
+shui yan cun cao xin        	谁言寸草心	600
+bao de san chun hui         	报得三春晖	600
+ci mu shou zhong xian       	慈母手中线	600
+you zi shen shang yi        	游子身上衣	600
+kong shan xin yu hou        	空山新雨后	600
+tian qi wan lai qiu         	天气晚来秋	600
+ming yue song jian zhao     	明月松间照	600
+qing quan shi shang liu     	清泉石上流	600
+du zai yi xiang wei yi ke   	独在异乡为异客	600
+mei feng jia jie bei si qin 	每逢佳节倍思亲	600
+yao zhi xiong di deng gao chu	遥知兄弟登高处	600
+bian cha zhu yu shao yi ren 	遍插茱萸少一人	600
+bao zhu sheng zhong yi sui chu	爆竹声中一岁除	600
+chun feng song nuan ru tu su	春风送暖入屠苏	600
+jie tian lian ye wu qiong bi	接天莲叶无穷碧	600
+ying ri he hua bie yang hong	映日荷花别样红	600
+ting che zuo ai feng lin wan	停车坐爱枫林晚	600
+shuang ye hong yu er yue hua	霜叶红于二月花	600
+ri chu jiang hua hong sheng huo	日出江花红胜火	600
+chun lai jiang shui lv ru lan	春来江水绿如蓝	600
+wen jun neng you ji duo chou	问君能有几多愁	600
+qia si yi jiang chun shui xiang dong liu	恰似一江春水向东流	600
+chun hua qiu yue he shi le  	春花秋月何时了	600
+wang shi zhi duo shao       	往事知多少	600
+wu ke nai he hua luo qu     	无可奈何花落去	600
+si ceng xiang shi yan gui lai	似曾相识燕归来	600
+yi dai jian kuan zhong bu hui	衣带渐宽终不悔	600
+wei yi xiao de ren qiao cui 	为伊消得人憔悴	600
+zhong li xun ta qian bai du 	众里寻他千百度	600
+mo ran hui shou             	蓦然回首	600
+na ren que zai deng huo lan shan chu	那人却在灯火阑珊处	600
+jian bu duan li hai luan    	剪不断理还乱	600
+
+# ===== 动漫 =====
+huo ying ren zhe            	火影忍者	700
+hai zei wang                	海贼王	700
+jin ji de ju ren            	进击的巨人	700
+gui mie zhi ren             	鬼灭之刃	700
+zhou shu hui zhan           	咒术回战	700
+ming zhen tan ke nan        	名侦探柯南	700
+guan lan gao shou           	灌篮高手	700
+long zhu                    	龙珠	700
+si shen                     	死神	700
+yao jing de wei ba          	妖精的尾巴	700
+quan zhi lie ren            	全职猎人	700
+shu ma bao bei              	数码宝贝	700
+shen qi bao bei             	神奇宝贝	700
+mei shao nv zhan shi        	美少女战士	700
+la bi xiao xin              	蜡笔小新	700
+ying tao xiao wan zi        	樱桃小丸子	700
+qian yu qian xun            	千与千寻	700
+long mao                    	龙猫	700
+tian kong zhi cheng         	天空之城	700
+ha er de yi dong cheng bao  	哈尔的移动城堡	700
+ni de ming zi               	你的名字	700
+tian qi zhi zi              	天气之子	700
+ling ya zhi lv              	铃芽之旅	700
+sai bo peng ke              	赛博朋克	700
+gong ke ji dong dui         	攻壳机动队	700
+xin shi ji fu yin zhan shi  	新世纪福音战士	700
+ji dong zhan shi gao da     	机动战士高达	700
+yin hun                     	银魂	700
+yi quan chao ren            	一拳超人	700
+wo de ying xiong xue yuan   	我的英雄学院	700
+pai qiu shao nian           	排球少年	700
+lan se jian yu              	蓝色监狱	700
+gu du yao gun               	孤独摇滚	700
+jian die guo jia jia        	间谍过家家	700
+zang song de fu li lian     	葬送的芙莉莲	700
+dian ju ren                 	电锯人	700
+dong jing can zhong         	东京喰种	700
+gang zhi lian jin shu shi   	钢之炼金术师	700
+zi luo lan yong heng hua yuan	紫罗兰永恒花园	700
+sheng zhi xing              	声之形	700
+yan ye zhi ting             	言叶之庭	700
+si huang                    	四谎	700
+miao su wu li mi            	秒速五厘米	700
+xia mu you ren zhang        	夏目友人帐	700
+yao jing de xuan lv         	妖精的旋律	700
+quan ye cha                 	犬夜叉	700
+ji qi mao                   	机器猫	700
+mo ka shao nv ying          	魔卡少女樱	700
+mei zhan                    	美战	700

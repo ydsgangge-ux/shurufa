@@ -1,0 +1,330 @@
+# AI 输入法 - 常用口语词库
+# 格式：拼音<TAB>汉字<TAB>词频
+# 追加加载到 base_dict.txt 之上，优先命中口语化表达
+# 拼音用空格分隔音节，便于简拼检索
+
+# ===== 打招呼 / 应答 =====
+hao de	好的	60000
+xing ba	行吧	40000
+hao ba	好吧	40000
+dui ba	对吧	35000
+shi ba	是吧	35000
+nin hao	您好	50000
+da jia hao	大家好	30000
+zao an	早安	30000
+wan an	晚安	35000
+zao shang hao	早上好	40000
+zhong wu hao	中午好	25000
+xia wu hao	下午好	25000
+wan shang hao	晚上好	30000
+zao a	早啊	25000
+zai jian	再见	50000
+bai bai	拜拜	40000
+hao lei	好嘞	30000
+de lei	得嘞	20000
+hao da	好哒	20000
+en en	嗯嗯	35000
+o o	哦哦	25000
+ha ha	哈哈	45000
+ha ha ha	哈哈哈	45000
+he he	呵呵	30000
+hei hei	嘿嘿	25000
+xi xi	嘻嘻	20000
+
+# ===== 疑问 / 口语短句 =====
+za ban	咋办	35000
+za le	咋了	35000
+za yang	咋样	30000
+gan sha	干啥	35000
+gan ma	干嘛	40000
+gan shen me	干什么	40000
+za hui shi	咋回事	30000
+zen me hui shi	怎么回事	35000
+zen me ban	怎么办	45000
+zen me yang	怎么样	45000
+wei shen me	为什么	45000
+sha shi hou	啥时候	35000
+shen me shi hou	什么时候	40000
+zhe hui er	这会儿	30000
+na hui er	那会儿	25000
+yi hui er	一会儿	40000
+dai hui er	待会儿	30000
+deng hui er	等会儿	30000
+
+# ===== 回应 / 态度 =====
+mei wen ti	没问题	45000
+mei shi	没事	45000
+mei shi er	没事儿	30000
+mei guan xi	没关系	40000
+bu yao jin	不要紧	25000
+bu ke qi	不客气	40000
+xie xie ni	谢谢你	45000
+xie xie la	谢谢啦	30000
+xie la	谢啦	25000
+duo xie	多谢	25000
+gan xie	感谢	30000
+gan xie ni	感谢你	25000
+ma fan ni	麻烦你	30000
+ma fan le	麻烦了	30000
+xin ku le	辛苦了	35000
+bu hao yi si	不好意思	40000
+dui bu qi	对不起	40000
+mei shi ba	没事吧	30000
+xing bu xing	行不行	35000
+ke bu ke yi	可不可以	35000
+neng bu neng	能不能	40000
+yao bu yao	要不要	40000
+hao bu hao	好不好	40000
+dui bu dui	对不对	35000
+shi bu shi	是不是	45000
+you mei you	有没有	45000
+hui bu hui	会不会	40000
+xiang bu xiang	想不想	35000
+zhi bu zhi dao	知不知道	35000
+ming bai le	明白了	40000
+zhi dao le	知道了	40000
+dong le	懂了	35000
+hao de hao de	好的好的	35000
+xing xing xing	行行行	30000
+hao hao hao	好好好	30000
+dui dui dui	对对对	30000
+shi shi shi	是是是	25000
+ke yi ke yi	可以可以	30000
+bu cuo bu cuo	不错不错	25000
+li hai li hai	厉害厉害	20000
+hao de shou dao	好的收到	30000
+shou dao shou dao	收到收到	25000
+ming bai ming bai	明白明白	20000
+liao jie liao jie	了解了解	20000
+xin ku xin ku	辛苦辛苦	20000
+
+# ===== 情绪 / 评价 =====
+ai yo	哎哟	25000
+ai ya	哎呀	30000
+wo de tian	我的天	30000
+tian na	天哪	30000
+tian a	天啊	25000
+li hai le	厉害了	30000
+kao pu	靠谱	30000
+bu kao pu	不靠谱	25000
+mei mao bing	没毛病	25000
+you dao li	有道理	30000
+shuo de dui	说得对	30000
+mei cuo	没错	40000
+jiu shi zhe yang	就是这样	30000
+jue le	绝了	30000
+tai bang le	太棒了	35000
+tai zan le	太赞了	25000
+zhen hao	真好	30000
+zhen bang	真棒	30000
+zhen hao yong	真好用	25000
+bu cuo	不错	45000
+ting hao	挺好	35000
+ting hao yong	挺好用	25000
+hen zan	很赞	25000
+gei li	给力	30000
+tai gei li le	太给力了	25000
+dian zan	点赞	30000
+jia you	加油	40000
+wen zhu	稳住	25000
+bie huang	别慌	25000
+bie pa	别怕	30000
+qi si le	气死了	25000
+lei si le	累死了	25000
+e si le	饿死了	25000
+kun si le	困死了	20000
+xiao si le	笑死了	25000
+xiang duo le	想多了	25000
+bie duo xiang	别多想	25000
+xiang kai dian	想开点	20000
+bie nan guo	别难过	25000
+kai xin jiu hao	开心就好	25000
+zhen shi de	真是的	30000
+
+# ===== 同意 / 推脱 =====
+sui bian	随便	40000
+dou xing	都行	35000
+dou ke yi	都可以	40000
+wu suo wei	无所谓	30000
+kan zhe ban	看着办	25000
+zai shuo ba	再说吧	30000
+kan qing kuang	看情况	30000
+cha bu duo	差不多	40000
+cha dian er	差点儿	30000
+yi dian dian	一点点	30000
+yi xia zi	一下子	35000
+na jiu hao	那就好	30000
+tai hao le	太好了	35000
+hao ji le	好极了	20000
+na ke bu	那可不	20000
+ke bu shi ma	可不是嘛	25000
+gai tian ba	改天吧	25000
+xia ci ba	下次吧	30000
+xia ci yi ding	下次一定	25000
+yi ding yi ding	一定一定	25000
+bi xu de	必须的	30000
+tuo tuo de	妥妥的	25000
+mei de shuo	没得说	20000
+wen wen de	稳稳的	20000
+
+# ===== 时间 / 约见 =====
+ming tian jian	明天见	30000
+chi le ma	吃了吗	30000
+chi le mei	吃了没	25000
+chi fan le	吃饭了	30000
+shui jiao le	睡觉了	30000
+shui le ma	睡了吗	30000
+zai gan ma	在干嘛	40000
+zai gan ma ne	在干嘛呢	35000
+mang sha ne	忙啥呢	25000
+zai bu zai	在不在	30000
+zai ma	在吗	35000
+you kong ma	有空吗	35000
+you shi jian ma	有时间吗	30000
+fang bian ma	方便吗	30000
+hui tou	回头	30000
+ming tian zai shuo	明天再说	30000
+wan dian shuo	晚点说	20000
+yi hui er liao	一会儿聊	25000
+xian mang ba	先忙吧	20000
+ni mang ba	你忙吧	25000
+man man lai	慢慢来	30000
+bie ji	别急	35000
+bu zhao ji	不着急	30000
+fang xin ba	放心吧	35000
+mei shi de	没事的	30000
+xiao yi si	小意思	20000
+yi lu shun feng	一路顺风	25000
+bao zhong	保重	30000
+zao dian hui lai	早点回来	25000
+wo hui lai le	我回来了	30000
+wo zou le	我走了	30000
+
+# ===== 工作 / 沟通 =====
+bang ge mang	帮个忙	30000
+bang wo yi xia	帮我一下	35000
+gao ding le	搞定了	35000
+gao yi xia	搞一下	25000
+nong hao le	弄好了	30000
+nong yi xia	弄一下	25000
+kan yi xia	看一下	40000
+shi shi kan	试试看	30000
+shi yi xia	试一下	35000
+xiang yi xia	想一下	25000
+kao lv yi xia	考虑一下	30000
+deng yi xia	等一下	40000
+deng xia	等下	35000
+ma shang	马上	45000
+ma shang jiu lai	马上就来	30000
+kuai hao le	快好了	25000
+hai mei ne	还没呢	30000
+hai mei you	还没有	35000
+yi jing hao le	已经好了	25000
+shou dao le	收到了	40000
+kan dao le	看到了	35000
+ting dao le	听到了	30000
+wo zhi dao le	我知道了	35000
+bu zhi dao	不知道	45000
+bu qing chu	不清楚	35000
+bu que ding	不确定	30000
+ke neng ba	可能吧	30000
+ye xu ba	也许吧	25000
+ying gai shi	应该是	35000
+shuo bu ding	说不定	30000
+fan zheng	反正	40000
+qi shi	其实	45000
+ran hou	然后	45000
+suo yi	所以	45000
+bu guo	不过	45000
+er qie	而且	40000
+zhe yang de hua	这样的话	30000
+na jiu zhe yang	那就这样	30000
+xian zhe yang	先这样	30000
+gan jin	赶紧	35000
+gan jin de	赶紧的	25000
+gan kuai	赶快	30000
+zhua jin	抓紧	30000
+kuai dian	快点	35000
+gao kuai dian	搞快点	25000
+shao deng	稍等	35000
+shao deng yi xia	稍等一下	30000
+qing shao deng	请稍等	25000
+lai le lai le	来了来了	30000
+wo lai le	我来了	30000
+wo dao le	我到了	30000
+dao na le	到哪了	30000
+kuai dao le	快到了	30000
+zai lu shang	在路上	35000
+ma shang dao	马上到	30000
+du che le	堵车了	25000
+chu men le	出门了	25000
+shang ban le	上班了	30000
+xia ban le	下班了	30000
+jia ban	加班	30000
+jia ban ne	加班呢	25000
+kai hui zhong	开会中	25000
+mang ne	忙呢	25000
+mang zhe ne	忙着呢	25000
+shuo yi xia	说一下	35000
+liao yi xia	聊一下	30000
+wen yi xia	问一下	35000
+que ren yi xia	确认一下	30000
+he dui yi xia	核对一下	25000
+fa yi xia	发一下	25000
+fa gei wo	发给我	35000
+fa wo yi xia	发我一下	30000
+chuan gei wo	传给我	25000
+shou dao le ma	收到了吗	30000
+kan dao mei	看到没	25000
+hui ge xiao xi	回个消息	25000
+hui wo yi xia	回我一下	25000
+qun li shuo	群里说	25000
+si liao	私聊	25000
+si xin	私信	25000
+da dian hua	打电话	35000
+da ge dian hua	打个电话	30000
+shi pin yi xia	视频一下	25000
+kai ge hui	开个会	30000
+la ge qun	拉个群	30000
+jian ge qun	建个群	25000
+fa ge wen jian	发个文件	25000
+fa ge you jian	发个邮件	25000
+kan xia you jian	看下邮件	20000
+hui ge you jian	回个邮件	20000
+wen jian zai na	文件在哪	25000
+xie xie lao ban	谢谢老板	25000
+lao ban hao	老板好	25000
+lao ban niang	老板娘	25000
+
+# ===== 关怀 / 礼貌 =====
+hao hao xiu xi	好好休息	30000
+zao dian xiu xi	早点休息	30000
+zhu yi shen ti	注意身体	30000
+zhu yi an quan	注意安全	30000
+lu shang xiao xin	路上小心	25000
+xiao xin dian	小心点	30000
+man dian	慢点	30000
+man zou	慢走	25000
+chang lian xi	常联系	25000
+bao chi lian xi	保持联系	25000
+huan ying huan ying	欢迎欢迎	30000
+huan ying guang lin	欢迎光临	30000
+da rao yi xia	打扰一下	25000
+da rao le	打扰了	30000
+rang yi xia	让一下	25000
+xie xie pei he	谢谢配合	25000
+shou lei le	受累了	20000
+ma fan nin le	麻烦您了	25000
+gan xie gan xie	感谢感谢	25000
+
+# ===== 生活 / 聚会 =====
+ni shuo le suan	你说了算	25000
+ting ni de	听你的	30000
+sui ni	随你	25000
+wo qing ke	我请客	25000
+qing ke	请客	30000
+yi qi ba	一起吧	30000
+zou qi	走起	30000
+an pai	安排	30000
+an pai shang	安排上	25000
+zhe kuai er	这块儿	25000

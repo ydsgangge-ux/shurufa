@@ -122,7 +122,19 @@ $requiredFiles = @(
     "ai_ime\pinyin\dict_loader.py",
     "ai_ime\pinyin\parser.py",
     "ai_ime\pinyin\syllables.py",
+    "ai_ime\pinyin\fuzzy.py",
+    "ai_ime\english_wordlist.py",
     "ai_ime\data\base_dict.txt",
+    "ai_ime\data\spoken_dict.txt",
+    "ai_ime\data\domain_dict.txt",
+    "ai_ime\data\core_dict.txt",
+    "ai_ime\data\english_words.txt",
+    "ai_ime\data\hanzi_pinyin.txt",
+    "aiime_dict.py",
+    "aiime_dict_mcp.py",
+    "aiime-dict.cmd",
+    "install_agent_skill.ps1",
+    "skills\ai-ime-lexicon\SKILL.md",
     "local_llm_server.py"
 )
 

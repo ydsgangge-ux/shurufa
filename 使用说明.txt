@@ -1,11 +1,30 @@
-AI IME 输入法 - 使用说明 v1.2.0
+AI IME 输入法 - 使用说明 v1.3.1
 ================================
 
 一、基本输入
 -----------
 - 拼音输入：直接打拼音，数字键选词，空格上屏第一个候选
+- 长句输入：多音节长句用 Viterbi 全局解码，优先给出最可能的整句
+  例：jintiantianqihenhao → 今天天气很好；woxiangqubeijingshangxue → 我想去北京上学
 - 双拼：可在配置中切换双拼方案
-- 模糊音：zh/z、ch/c、sh/s 等可配置模糊
+- 模糊音：默认开启，支持 zh/z、ch/c、sh/s、n/l、f/h、an/ang、en/eng、in/ing
+  （关闭方法：config.py 里设 FUZZY_PINYIN_ENABLED = False）
+- 英文单词匹配：中文模式下直接打字母，候选里会自动出现常用英文单词
+  例：输入 hello / pyth，候选会出现 hello、python 等，数字键或空格选词上屏
+  英文模式（Shift / Caps Lock）下保持原样直通，不弹候选
+- 小键盘句号：小键盘上的「.」固定输出半角「.」（不转全角「。」），方便输入小数
+- 智能预测：上屏一个词后，输入法会预测后续用词，并固定放在下次输入候选的
+  第 7、8 位（推荐字），不再单独弹出联想窗口
+  例：上屏"今天"后，下次打字时候选第 7/8 位会出现"天气"等推荐字
+  数字键 7 / 8 可选，不影响前面正常候选，也不会残留窗口
+- AI 预测（第 9 位）：打到第 3 个字母时，把"已打文字 + 前 3 个字母"在后台发给
+  云端模型，预测接下来最可能的 2-4 字词或短句（不生成单字）；
+  你继续打剩下字母的过程中就算完了，打完时第 9 位直接出现（带 ✦ 标识），按 9 上屏
+  全程不阻塞按键；预测词必须与已打拼音逐字对应，对不上就不显示
+  以下情况不预测：输入不足 3 个字母、还没有已上屏文字（开头无语境）、
+  前文以句号/问号/感叹号等结尾（新句子）
+  未配置云端 API key 时退回本地模型兜底（本地 0.x B 模型能力有限，
+  实测多数预测会被拼音校验拦掉，第 9 位通常为空）
 
 二、V键符号面板（智能ABC风格）
 -----------------------------
@@ -30,40 +49,62 @@ AI IME 输入法 - 使用说明 v1.2.0
 
 三、AI 续写预测
 --------------
-- 输入法会根据你的用词习惯，在上屏一个词后自动预测下一个词
-- 纯查表，零延迟，不依赖AI模型
-- 查不到时自动调用AI模型兜底（需配置）
+- 上屏一个词后，输入法会记录你的用词习惯，预测后续用词
+- 第 7、8 位为 bigram 查表推荐（零延迟，不依赖 AI 模型）
+- 第 9 位为 AI 预测（带 ✦ 标识）：第 3 个字母时后台发起，打完时直接出现，
+  只预测 2-4 字的词/短句，需与已打拼音逐字对应，按 9 上屏
+  不阻塞按键；未配置云端 key 时退回本地模型兜底
+- 本地 AI 依赖 llama-cpp-python，需要系统 64 位 Python 3.10+；
+  安装程序勾选"Install AI model"时会自动安装依赖并下载模型
+  也可以双击安装目录下的 install_ai_deps.bat 手动补装（依赖 + 模型一起装）
+- 内置领域词库 domain_dict.txt（680 条，随安装包提供）：
+  金融、AI、大模型、编程、计算机、常用成语、常用歇后语、
+  网络流行语、经典诗词整句、动漫作品名，全拼与简拼均可命中
+- 启动速度：首次切换过来时先加载 6 万条高频词库（约 0.6 秒）即可打字，
+  全量 37 万条在后台补齐（约 2 秒），不会再出现"半天打不出中文"
 
-四、AI 扩词库（大模型生成领域词汇）
----------------------------------
+四、扩词库（推荐：Agent 一句话 / aiime-dict 命令行）
+---------------------------------------------------
 
-【一键启动】：
-  鼠标右键 expand_lexicon_launcher.bat → 以管理员身份运行
-  → 出现菜单，按数字/字母选择领域，自动扩词+重启输入法
+用户词库位置：%APPDATA%\AI_IME\dicts\user_dict.txt（普通用户可写，安装/升级都不会覆盖）。
+写入后输入法约 1 秒内自动热加载，下一次按键即可候选——不需要管理员权限、不需要重启输入法。
 
-【命令行方式】（需以管理员身份打开终端）：
-  打开终端方法：
-    开始菜单 → Windows PowerShell → 右键"以管理员身份运行"
-    然后 cd 到安装目录，例如：cd "D:\Program Files (x86)\AI_IME"
+【用 Agent（WorkBuddy / CodeBuddy / Claude Code 等）】
+  安装包勾选 "Install agent lexicon skill" 后，技能会自动装到检测到的用户级技能目录
+  （~/.workbuddy/skills、~/.codebuddy/skills、~/.claude/skills；并备份在
+  %APPDATA%\AI_IME\skill\ai-ime-lexicon）。也可以手动安装（普通权限即可）：
+      powershell -ExecutionPolicy Bypass -File .\install_agent_skill.ps1
+  然后直接对 Agent 说：
+      "帮我给 AI 输入法扩充动漫相关的词汇"
+  Agent 会调用 aiime-dict 完成扩词；如果还没配置云端 API，Agent 会自己生成词表写入。
 
-  python expand_lexicon.py it         # IT/计算机领域
-  python expand_lexicon.py 医学       # 医学领域
-  python expand_lexicon.py 线束制造    # 自定义领域（LLM生成）
-  python expand_lexicon.py --list     # 查看所有内置领域
-  python expand_lexicon.py --all      # 导入所有内置领域
+【命令行 aiime-dict】（在安装目录，或固定的 %APPDATA%\AI_IME\bin\aiime-dict.cmd）
+      aiime-dict expand 动漫 --count 150 --json     # 调云端 API 扩充领域词汇
+      aiime-dict add "鬼灭之刃" "咒术回战=zhou shu hui zhan" --json
+      aiime-dict add --file words.txt --json         # 文件每行：词 / 词<TAB>拼音 / 拼音<TAB>词<TAB>词频
+      aiime-dict list --json
+      aiime-dict remove 鬼灭之刃 --json
+      aiime-dict status --json
+  - 词必须是 2-6 个纯汉字；不写 "=拼音" 时自动注音（内置单字拼音表，装过 pypinyin 则优先用它），
+    多音字/作品名建议写成 "词=拼音"（小写、音节用空格分隔，音节数要与字数一致）。
+  - 新增/更新即时热加载生效；remove 删除后需重启输入法进程才会彻底不再提示。
+  - --json 输出纯 ASCII JSON（中文为 \uXXXX 转义），方便 Agent 解析。
 
-内置领域：it 编程 计算机 财经 金融 成语 地名 地理 历史名人
-         人名 诗词 古诗文 医学 医疗 饮食 美食 法律 汽车 动物
+【MCP（可选，给支持 MCP 的 Agent 用）】
+  添加一个 stdio MCP 服务：
+      命令：C:\Program Files (x86)\AI_IME\aiime-dict.cmd
+      参数：mcp
+  暴露工具：expand_lexicon / add_words / list_words / remove_words
 
-非内置领域会自动调用云端LLM生成专业词汇。
-THUOCL词库文件请从 http://thuocl.thunlp.org/ 下载，
-放入 data\thuocl\ 目录。
+【旧工具（保留）】
+  expand_lexicon_launcher.bat / expand_lexicon.py：按内置/自定义领域扩词，直接写基础词库
+  base_dict.txt（需要管理员 + 系统 Python + pypinyin）；建议优先使用上面的 aiime-dict。
 
 五、搜狗词库导入
 ---------------
   python import_sogou_dict.py 词库文件.scel
 
-从搜狗词库网站下载 .scel 文件，直接导入合并到基础词库。
+从搜狗词库网站下载 .scel 文件，直接导入合并到基础词库（开发目录下使用；安装版请优先用 aiime-dict）。
 
 六、重启输入法
 -------------
@@ -77,7 +118,7 @@ THUOCL词库文件请从 http://thuocl.thunlp.org/ 下载，
 ------------------
 1. 本地模型：
    - 将 .gguf 模型文件放入 models\ 目录
-   - 运行 download_model.ps1 可一键下载 Qwen2.5-0.5B
+   - 双击 install_ai_deps.bat 可一键安装依赖并下载 Qwen3.5-0.8B（2026 年新模型）
    - 支持 GPU 加速（修改 local_llm_server.py 启动参数）
 
 2. 云端API：

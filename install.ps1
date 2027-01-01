@@ -1,4 +1,4 @@
-# AI 输入法 - 一键安装脚本
+﻿﻿# AI 输入法 - 一键安装脚本
 # 在管理员 PowerShell 中运行
 # 用法：右键 → 以管理员身份运行 PowerShell → .\install.ps1
 
@@ -55,68 +55,22 @@ if (Test-Path $pimeDir) {
     exit 1
 }
 
-# ===== Step 2: 安装 Python 依赖 =====
+# ===== Step 2: 安装本地 AI 依赖与模型（可选） =====
 Write-Host ""
-Write-Host "[Step 2/5] 安装 Python 依赖..." -ForegroundColor Yellow
+Write-Host "[Step 2/4] 安装本地 AI 依赖与模型（可选）..." -ForegroundColor Yellow
 
-# 查找系统 Python（非 PIME 内置的 3.8 32位）
-$python = $null
-foreach ($py in @("python", "python3", "py")) {
-    try {
-        $result = & $py -c "import sys; print(sys.executable)" 2>$null
-        if ($result -and $result -notmatch "PIME") {
-            $python = $py
-            break
-        }
-    } catch {}
-}
-
-if ($python) {
-    Write-Host "  找到系统 Python: $python" -ForegroundColor Gray
-
-    # 检查 llama-cpp-python
-    $hasLlama = & $python -c "import llama_cpp; print('ok')" 2>$null
-    if ($hasLlama -eq "ok") {
-        Write-Host "  llama-cpp-python 已安装" -ForegroundColor Green
-    } else {
-        Write-Host "  安装 llama-cpp-python（本地 AI 引擎）..." -ForegroundColor Gray
-        & $python -m pip install llama-cpp-python --quiet 2>$null
-        if ($LASTEXITCODE -eq 0) {
-            Write-Host "  llama-cpp-python 安装成功" -ForegroundColor Green
-        } else {
-            Write-Host "  [WARN] llama-cpp-python 安装失败，本地 AI 不可用（可使用云端 API）" -ForegroundColor Yellow
-        }
-    }
+$depsScript = Join-Path $src "install_ai_deps.ps1"
+if (Test-Path $depsScript) {
+    # 说明：依赖与模型都安装到系统 64 位 Python / ai_ime\models，
+    # PIME 自带的 Python 3.8 32 位无法运行 llama-cpp-python，不参与安装
+    & $depsScript -AppDir $dst -ModelsDir (Join-Path $dst "models")
 } else {
-    Write-Host "  [WARN] 未找到系统 Python，本地 AI 不可用（可使用云端 API）" -ForegroundColor Yellow
-    Write-Host "  如需本地 AI，请安装 Python 3.10+: https://www.python.org/downloads/" -ForegroundColor Gray
-}
-
-# ===== Step 3: 下载模型 =====
-Write-Host ""
-Write-Host "[Step 3/5] 检查 AI 模型..." -ForegroundColor Yellow
-
-$modelDir = Join-Path $src "models"
-$modelFile = $null
-if (Test-Path $modelDir) {
-    $modelFile = Get-ChildItem "$modelDir\*.gguf" -ErrorAction SilentlyContinue | Select-Object -First 1
-}
-
-if ($modelFile) {
-    Write-Host "  模型已存在: $($modelFile.Name) ($([math]::Round($modelFile.Length/1MB, 0))MB)" -ForegroundColor Green
-} else {
-    Write-Host "  未找到 .gguf 模型文件" -ForegroundColor Yellow
-    Write-Host "  可选操作：" -ForegroundColor Gray
-    Write-Host "    A) 运行 download_model.ps1 下载 qwen2.5-0.5b（约 400MB）" -ForegroundColor Gray
-    Write-Host "    B) 手动下载 .gguf 模型放到 models/ 目录" -ForegroundColor Gray
-    Write-Host "    C) 不用本地 AI，使用云端 API（见下方配置说明）" -ForegroundColor Gray
-    Write-Host ""
-    Write-Host "  本地 AI 为可选项，不影响基础输入法功能" -ForegroundColor Gray
+    Write-Host "  [WARN] 缺少 install_ai_deps.ps1，跳过本地 AI 依赖安装" -ForegroundColor Yellow
 }
 
 # ===== Step 4: 部署输入法文件 =====
 Write-Host ""
-Write-Host "[Step 4/5] 部署输入法文件..." -ForegroundColor Yellow
+Write-Host "[Step 3/4] 部署输入法文件..." -ForegroundColor Yellow
 
 # 清理旧的嵌套目录
 $nestedDir = Join-Path $dst "ai_ime"
@@ -142,8 +96,17 @@ $files = @(
     @("ai_ime\pinyin\dict_loader.py", "pinyin\dict_loader.py"),
     @("ai_ime\pinyin\parser.py", "pinyin\parser.py"),
     @("ai_ime\pinyin\syllables.py", "pinyin\syllables.py"),
+    @("ai_ime\pinyin\fuzzy.py", "pinyin\fuzzy.py"),
+    @("ai_ime\english_wordlist.py", "english_wordlist.py"),
     @("ai_ime\data\base_dict.txt", "data\base_dict.txt"),
-    @("local_llm_server.py", "local_llm_server.py")
+    @("ai_ime\data\spoken_dict.txt", "data\spoken_dict.txt"),
+    @("ai_ime\data\domain_dict.txt", "data\domain_dict.txt"),
+    @("ai_ime\data\core_dict.txt", "data\core_dict.txt"),
+    @("ai_ime\data\english_words.txt", "data\english_words.txt"),
+    @("local_llm_server.py", "local_llm_server.py"),
+    @("download_model.ps1", "download_model.ps1"),
+    @("install_ai_deps.ps1", "install_ai_deps.ps1"),
+    @("install_ai_deps.bat", "install_ai_deps.bat")
 )
 
 $okCount = 0
@@ -171,7 +134,7 @@ Write-Host "  部署完成: $okCount 个文件" -ForegroundColor Green
 
 # ===== Step 5: 重启 PIME =====
 Write-Host ""
-Write-Host "[Step 5/5] 重启输入法服务..." -ForegroundColor Yellow
+Write-Host "[Step 4/4] 重启输入法服务..." -ForegroundColor Yellow
 
 Stop-Process -Name PIMELauncher -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2

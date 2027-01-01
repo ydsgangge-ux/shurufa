@@ -118,6 +118,23 @@ python import_sogou_dict.py --merge
 
 支持所有搜狗 `.scel` 格式词库，包括：专业术语、行业词汇、方言词库等。
 
+### 扩词库（Agent 一句话 / aiime-dict）
+
+安装版支持用户级词库（`%APPDATA%\AI_IME\dicts\`，普通权限可写、升级不覆盖），写入后输入法约 1 秒内热加载生效，无需重启：
+
+```powershell
+# 安装 Agent 技能（安装包默认勾选；也可手动运行）
+powershell -ExecutionPolicy Bypass -File .\install_agent_skill.ps1
+
+# 命令行：扩充领域词汇 / 加指定词 / 查看 / 删除
+aiime-dict expand 动漫 --count 150 --json
+aiime-dict add "鬼灭之刃" "咒术回战=zhou shu hui zhan" --json
+aiime-dict list --json
+aiime-dict remove 鬼灭之刃 --json
+```
+
+对 WorkBuddy / CodeBuddy / Claude Code 等 Agent 说“帮我给 AI 输入法扩充动漫相关的词汇”即可完成；也支持 MCP：`aiime-dict.cmd mcp`。
+
 ## 使用方法
 
 | 操作 | 说明 |

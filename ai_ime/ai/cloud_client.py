@@ -69,13 +69,16 @@ class CloudClient:
             return False
         return any(kw in m for kw in ["v3", "r1", "v4", "flash", "reasoner"])
 
-    def chat(self, messages: List[dict], max_tokens: int = 20) -> Optional[str]:
+    def chat(self, messages: List[dict], max_tokens: int = 20,
+             timeout: float = None) -> Optional[str]:
         """调用云端 chat API
 
         自动关闭推理模型的思考模式：
         - DeepSeek V4: thinking: {"type": "disabled"}
         - Qwen3/3.5: Prompt 末尾追加 /no_think + extra_body
         - 思考消耗大量 token（占 70%+），输入法场景必须关闭
+
+        timeout: 本次请求的超时时间；不传则用默认的 max(self.timeout, 8.0)
         """
         if not self.api_key:
             return None
@@ -120,7 +123,7 @@ class CloudClient:
         })
 
         # 云端超时：网络延迟 + 服务端排队
-        cloud_timeout = max(self.timeout, 8.0)
+        cloud_timeout = timeout or max(self.timeout, 8.0)
 
         try:
             resp = urllib.request.urlopen(req, timeout=cloud_timeout)
